@@ -68,6 +68,24 @@
       "authors": ["Anatoli Tsikhamirau"],
       "date": "May 10, 2026",
       "tags": ["Kubernetes", "DevOps", "Platform Engineering", "EKS", "Tips"]
+    },
+    {
+      "id": "8",
+      "file": "fluentd-on-kubernetes.adoc",
+      "title": "Fluentd on Kubernetes — tuning notes",
+      "excerpt": "Personal notes from running Fluentd → Elasticsearch on EKS — chart choice, internal image registry, buffer sizes, filtering your own logs, per-region shards, JSON timestamp surgery, the containerd tail regex gotcha, metadata caching, scheduling on tainted nodes, China-specific quirks.",
+      "authors": ["Anatoli Tsikhamirau"],
+      "date": "Jun 2, 2026",
+      "tags": ["Fluentd", "Elasticsearch", "Kubernetes", "Observability", "Logging", "EKS", "Helm", "Platform Engineering", "Terraform"]
+    },
+    {
+      "id": "9",
+      "file": "github-environments-action.adoc",
+      "title": "Bootstrap GitHub Environments from a workflow — a small action",
+      "excerpt": "A tiny action that idempotently creates a GitHub Environment with protected-branches policy and tier-aware reviewers — useful for bootstrapping new repos, dynamically-named per-region environments, self-service multi-region rollout, and recovering envs after a repo migration.",
+      "authors": ["Anatoli Tsikhamirau"],
+      "date": "Jun 10, 2026",
+      "tags": ["GitHub Actions", "GitHub", "CI/CD", "Composite Action", "GitHub API", "Workflow", "Platform Engineering", "DevOps"]
     }
   ]
 }

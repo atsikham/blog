@@ -51,21 +51,6 @@
   animation: none !important;
 }
 
-/* ===== Background Canvas ===== */
-#bgCanvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.18;
-}
-[data-theme="dark"] #bgCanvas { opacity: 0.13; }
-
-/* push all page content above the canvas */
-header, main, footer, .modal-overlay, .toast-container { position: relative; z-index: 1; }
-
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html { scroll-behavior: smooth; }
@@ -100,6 +85,15 @@ header {
   position: sticky;
   top: 0;
   z-index: 100;
+}
+
+/* When a post modal is open the header is fully covered by the dark
+   overlay, so its backdrop-filter is invisible — but Chrome still
+   composites it every frame and can flicker. Neutralise it while
+   the modal is up. */
+body:has(.modal-overlay.open) header {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 nav {
@@ -461,9 +455,11 @@ nav {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  /* Solid dark tint instead of backdrop-filter blur — the post modal on top
+     is opaque and covers most of the viewport, so the blur was only visible
+     as a thin band at the edges, while the per-frame blur recomputation was
+     causing scroll/open flicker on Chrome macOS. */
+  background: rgba(0,0,0,0.78);
   z-index: 200;
   display: flex;
   align-items: center;
@@ -489,6 +485,9 @@ nav {
   transition: transform 0.22s ease, opacity 0.22s ease;
   opacity: 0;
   box-shadow: 0 32px 80px rgba(0,0,0,0.22);
+  /* New stacking context so the overlay's backdrop-filter snapshot
+     doesn't get invalidated by paints inside the modal. */
+  isolation: isolate;
 }
 .modal-overlay.open .post-modal {
   transform: translateY(0) scale(1);
@@ -606,6 +605,9 @@ nav {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  /* Paint containment so scroll-driven repaints stay inside this box and
+     don't re-trigger the modal-overlay backdrop-filter blur on Chrome. */
+  contain: paint;
 }
 
 .modal-body {

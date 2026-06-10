@@ -33,7 +33,6 @@ personal-website/
 │   └── js/
 │       ├── app.js           # UI logic
 │       ├── storage.js       # localStorage + API abstraction
-│       ├── bg.js            # canvas background animation
 │       ├── pure.mjs         # pure helpers (also used by unit tests)
 │       ├── config.js        # local dev fallback (API_URL left empty)
 │       └── config.js.tftpl  # rendered by Terraform with the live API URL
