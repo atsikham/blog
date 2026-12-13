@@ -189,62 +189,7 @@ spec:
   automountServiceAccountToken: false
 ----
 
-== 10. Restricting load balancer sources with a ValidatingAdmissionPolicy
-
-The AWS Load Balancer Controller opens the load balancer security group to `0.0.0.0/0` unless sources are set, even for `scheme: internal`.
-
-* Ingress: `alb.ingress.kubernetes.io/inbound-cidrs` or own security groups.
-* Service `type: LoadBalancer`: `spec.loadBalancerSourceRanges`.
-
-Sources should be set in the first apply — fixing them later still leaves a window that security tooling will flag.
-
-`ValidatingAdmissionPolicy` is built in, so no extra component is needed to enforce it:
-
-[source,yaml]
-----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicy
-metadata:
-  name: lb-requires-source-ranges
-spec:
-  failurePolicy: Fail
-  matchConstraints:
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: ["CREATE", "UPDATE"]
-        resources: ["services"]
-  validations:
-    - expression: >-
-        object.spec.type != 'LoadBalancer' ||
-        (has(object.spec.loadBalancerSourceRanges) && size(object.spec.loadBalancerSourceRanges) > 0)
-      message: "LoadBalancer Services need spec.loadBalancerSourceRanges"
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: lb-requires-source-ranges
-spec:
-  policyName: lb-requires-source-ranges
-  validationActions: ["Deny"]
-  matchResources:
-    namespaceSelector:
-      matchExpressions:
-        - key: example.com/public-endpoints
-          operator: DoesNotExist
-----
-
-and then label namespaces with deliberate public endpoints:
-
-[source,bash]
-----
-kubectl label namespace team-ns example.com/public-endpoints=true
-----
-
-The same works for Ingresses.
-Put it in place before replacing an ingress controller, since a new controller creates new load balancers.
-
-== 11. IMDS hop limit and the node IAM role
+== 10. IMDS hop limit and the node IAM role
 
 A pod without its own identity (IRSA or Pod Identity) falls back to the node credentials through the instance metadata service (IMDS), with all permissions of the node role.
 
@@ -272,15 +217,15 @@ Moving to hop limit 1:
 
 Also require IMDSv2 (`http_tokens = required`) — IMDSv1 needs no token, so the hop limit doesn't apply.
 
-== 12. Pod Identity and IRSA credentials are injected at pod creation
+== 11. Pod Identity and IRSA credentials are injected at pod creation
 
 Both inject environment variables through a webhook when the pod is created.
-A pod that started before the Pod Identity association (or the IRSA annotation on its service account) existed doesn't get them and falls back to the node role from tip 11.
+A pod that started before the Pod Identity association (or the IRSA annotation on its service account) existed doesn't get them and falls back to the node role from tip 10.
 
 Create the association first, restart the pods, then check that `AWS_CONTAINER_CREDENTIALS_FULL_URI` (Pod Identity) or `AWS_WEB_IDENTITY_TOKEN_FILE` (IRSA) is set.
 Associations are eventually consistent, so it can take a moment.
 
-== 13. Draining nodes instead of scaling the ASG down
+== 12. Draining nodes instead of scaling the ASG down
 
 `aws autoscaling set-desired-capacity` lets the ASG pick which instance to terminate.
 On self-managed node groups nothing is drained.
@@ -289,9 +234,9 @@ Drain the node first, or let the cluster autoscaler scale down.
 
 Same before a reboot — cordon and drain first.
 
-When draining a node group, cap its `max_size`, otherwise the cluster autoscaler adds the nodes back.
+If the cluster autoscaler runs in the cluster, cap the node group's `max_size` while draining it, otherwise the autoscaler adds the nodes back.
 
-== 14. maxPods and hostNetwork pods
+== 13. maxPods and hostNetwork pods
 
 With the VPC CNI and no prefix delegation, the pod limit depends on ENIs:
 
@@ -308,7 +253,7 @@ maxPods counts all pods, including `hostNetwork` ones, so every extra `hostNetwo
 With prefix delegation, each slot is a /28 and the CPU-based cap applies instead: 110 for instances with less than 30 vCPUs, 250 for larger ones.
 On AL2023 it's set in the nodeadm `NodeConfig` (`spec.kubelet.config.maxPods`).
 
-== 15. kubectl to a private EKS endpoint through SSM
+== 14. kubectl to a private EKS endpoint through SSM
 
 With a private API endpoint, `kubectl` doesn't need a VPN or a bastion.
 SSM can forward a port through any node:
