@@ -35,15 +35,6 @@ I don't need them.
 Lighthouse gives 100 in all four categories on every page.
 The code went from about 4,600 lines to about 1,100.
 
-== The move
-
-The DNS switch was one atomic Route 53 change: CloudFront aliases out, GitHub Pages `A`/`AAAA` records and a `www` CNAME in.
-After that, `terraform destroy` removed 21 resources.
-
-One gotcha: GitHub didn't issue the certificate for a while.
-Its first domain check ran while DNS still pointed at CloudFront, and it didn't retry on its own.
-Removing the custom domain in the Pages settings and adding it back fixed it in a few minutes.
-
 == What I lost
 
 * likes and read counts
