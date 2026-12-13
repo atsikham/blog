@@ -1,6 +1,6 @@
 ---
 title: "K8s tips I always come back to, part 2"
-description: "More Kubernetes notes from the field: port-forward to a Service, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods and kubectl over SSM."
+description: "More Kubernetes notes from the field: port-forward to a Service, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, kubectl over SSM and access entries."
 date: 2026-12-13
 tags: ["Kubernetes", "EKS", "AWS", "Networking", "Security", "Tips"]
 ---
@@ -299,3 +299,22 @@ kubectl config set-cluster <cluster> \
 
 Sessions drop after about 20 minutes idle and when the laptop sleeps.
 Use a node you're not about to drain.
+
+== 15. aws-auth to access entries is a one-way door
+
+EKS cluster access used to live in the `aws-auth` ConfigMap: map an IAM role to a Kubernetes group, and hope nobody breaks the YAML.
+Access entries are the API way — managed through the EKS API and Terraform, no ConfigMap to edit.
+
+Two things to know before switching:
+
+* *It's one-way.* `CONFIG_MAP` → `API_AND_CONFIG_MAP` → `API`. There's no way back.
+* *It creates an admin entry for you.* The principal that makes the switch gets cluster admin as an access entry. Import it into your IaC, or it lives outside of it forever.
+
+[source,bash]
+----
+aws eks update-cluster-config --name <cluster> \
+  --access-config authenticationMode=API_AND_CONFIG_MAP
+aws eks list-access-entries --cluster-name <cluster>
+----
+
+In `API_AND_CONFIG_MAP` both work, so you can move entries over one by one and switch to `API` once the ConfigMap is empty.
