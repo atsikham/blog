@@ -50,16 +50,41 @@ The intercept injects a traffic agent sidecar, so the workload pods restart once
 == 3. Reaching the API server from inside the cluster
 
 Pods talk to the API server through the `kubernetes` Service in the `default` namespace.
-Its ClusterIP is the first IP of the service range, and its endpoints are the API servers:
+Every pod gets its address in `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and client libraries read them to find the API.
+
+The Service IP is not where the traffic ends up.
+Its endpoints are the real API server IPs and port:
 
 [source,bash]
 ----
 kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes
 ----
 
-Every pod gets `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and in-cluster clients use them.
+[source]
+----
+NAME         ADDRESSTYPE   PORTS   ENDPOINTS              AGE
+kubernetes   IPv4          443     10.0.1.25,10.0.2.183   120d
+----
 
-Important for egress NetworkPolicies: they see traffic after the ClusterIP is translated, so allow the endpoint IPs and port from the command above, not the ClusterIP.
+This matters for a pod with an egress NetworkPolicy that needs the API, eg an operator.
+Allowing the Service IP (`10.100.0.1:443`) doesn't work — the destination is rewritten to an endpoint before the policy is checked.
+Allow the endpoints instead:
+
+[source,yaml]
+----
+egress:
+  - to:
+      - ipBlock:
+          cidr: 10.0.1.25/32
+      - ipBlock:
+          cidr: 10.0.2.183/32
+    ports:
+      - protocol: TCP
+        port: 443
+----
+
+The port is the endpoint port too — 443 on EKS, often 6443 on self-managed clusters.
+These IPs can change, eg on EKS after a control plane upgrade, so check them again after upgrades.
 
 == 4. Disabling service links to reduce environment variables
 
