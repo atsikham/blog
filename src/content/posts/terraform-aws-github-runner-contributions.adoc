@@ -1,0 +1,129 @@
+---
+title: "My contributions to terraform-aws-github-runner"
+description: "What I added to terraform-aws-github-runner, a Terraform module for self-hosted GitHub Actions runners on AWS: choosing spot or on-demand per job, safer dynamic labels, and fixes that shipped in v8.0.0 and v8.1.2."
+date: 2026-12-13
+tags: ["GitHub Actions", "AWS", "Terraform", "Lambda", "EC2", "Open Source", "CI/CD"]
+pinned: true
+---
+GitHub-hosted runners are fine until they aren't.
+At some point you need more CPU, access to something inside your VPC, or the bill for CI minutes starts to look like a line item someone will ask about.
+That's when teams start running their own runners.
+
+https://github.com/github-aws-runners/terraform-aws-github-runner[terraform-aws-github-runner] is a popular way to do it on AWS.
+It starts an EC2 instance when a job needs one and removes it when it's done — no idle machines, no fleet to babysit.
+
+This autumn a few of my changes made it into two releases: https://github.com/github-aws-runners/terraform-aws-github-runner/releases/tag/v8.0.0[v8.0.0] and https://github.com/github-aws-runners/terraform-aws-github-runner/releases/tag/v8.1.2[v8.1.2].
+This post walks through what they do and why they were needed.
+
+== How it works
+
+The whole thing is event-driven:
+
+. A workflow job is queued, and GitHub sends a webhook event.
+. A *webhook* Lambda checks the job's `runs-on` labels against the runner configurations and picks a matching one.
+. A *scale-up* Lambda starts an EC2 instance, which registers itself with GitHub as a runner.
+. The job runs, and a *scale-down* Lambda removes the runner later.
+
+The Lambdas talk to GitHub through a GitHub App and keep their configuration in AWS Systems Manager Parameter Store.
+Keep the last part in mind — most of the bugs below live there.
+
+== Why not ARC?
+
+The obvious alternative is https://github.com/actions/actions-runner-controller[Actions Runner Controller] (ARC) — GitHub's own Kubernetes operator that runs each job in a pod.
+If you already have a cluster, it's a reasonable choice.
+
+If you don't, the module has a few things going for it:
+
+* *No cluster to run.* The control plane is a handful of Lambdas. With no jobs, nothing runs at all.
+* *One job, one VM.* Every job gets a fresh EC2 instance that is terminated afterwards, so jobs never share a machine — or a noisy neighbour.
+* *Docker just works.* It's a normal VM, so no Docker-in-Docker and no privileged pods.
+* *Hardware per job.* Instance type, AMI, subnet, spot or on-demand. Linux (x64 and arm64) and Windows.
+* *Plain AWS.* IAM, VPC, CloudWatch — all managed with Terraform, nothing new to learn.
+
+The trade-offs are real though: a VM takes longer to start than a pod, and it's AWS only.
+
+== Choose spot or on-demand per job
+
+_v8.0.0 — made the release highlights._
+
+EC2 gives you two ways to pay:
+
+* *Spot* — spare capacity, much cheaper, but AWS can take the instance back with a two-minute warning.
+* *On-demand* — full price, but the instance is yours until you stop it.
+
+The module uses spot by default, and for most CI jobs that's exactly right.
+But a long release build or a deploy shouldn't die halfway because AWS wanted its capacity back.
+Before this change the choice was fixed per runner configuration, so those few jobs needed a whole separate configuration.
+
+Now a job just asks for it (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5485[#5485]):
+
+[source,yaml]
+----
+runs-on: [self-hosted, linux, ghr-ec2-capacity-type:on-demand]
+----
+
+This works through *dynamic labels*: with `enable_dynamic_labels = true`, labels starting with `ghr-ec2-` change EC2 settings for that one job.
+
+== Allow-list for dynamic labels
+
+_v8.0.0._
+
+Dynamic labels are powerful, and that's exactly the problem — anyone who can edit a workflow can change instance types, AMIs, subnets and more.
+The module had a policy to limit this, but it was a blocklist.
+Every setting nobody remembered to block was allowed, including the ones added in future releases.
+
+The fix is to turn it around.
+With `allowed_keys`, only the listed settings are accepted and everything else is rejected (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5411[#5411]).
+
+== Webhook stuck after one bad config load
+
+_v8.0.0._
+
+This one was nasty because it was silent.
+
+The webhook Lambda loads the runner configurations from Parameter Store once and caches them.
+The cache was filled _before_ the load, and stayed there even when the load failed.
+After a single failure, that Lambda instance kept working with an empty config: every job got "no matching runner", and no runner ever started.
+Nothing crashed, so nothing alerted.
+It lasted until AWS happened to replace the Lambda instance.
+
+The fix: cache only a successful load, and log a failure as an error (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5519[#5519]).
+
+== Rate-limit metric missing the call that hit the limit
+
+_v8.0.0._
+
+GitHub limits how many API calls a GitHub App can make per hour, and the module reports what's left as a CloudWatch metric.
+Here's the catch — it was recorded only after a successful call.
+So the one call that actually ran out of budget never showed up on the graph.
+
+Now it's recorded from the failed response too (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5426[#5426]).
+
+== Parameter Store write limit
+
+_v8.1.2._
+
+When runners start, the module writes their registration data to Parameter Store.
+AWS limits how fast you can write there, so the code slowed the writes down.
+Two problems with that:
+
+* *Wrong number.* The limit in the code was 40 per second — that's the _read_ limit. Writes are limited to 3 per second, or 10 with higher throughput enabled.
+* *Wrong scope.* The slowdown was calculated per Lambda call, but the limit is shared by the whole AWS account. Several Lambdas scaling at the same time went over it together.
+
+Now the write rate is configurable and shared across the expected number of parallel Lambdas (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5408[#5408]).
+
+== Config deleted while still in use
+
+_v8.1.2._
+
+The runner configurations live in Parameter Store too, split into chunks because a single parameter has a size limit.
+When the config got smaller and needed fewer chunks, Terraform deleted the extra chunk before the Lambdas stopped reading it.
+Result: config loading failed in the middle of a deploy.
+
+The fix is the usual one for anything that's being read — create first, delete last.
+A new version of the config is written under new names, the Lambdas switch to it, and only then the old chunks go away (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5521[#5521]).
+
+== Want to contribute?
+
+If you use the module and something bothers you — send a PR.
+The maintainers are open to new contributions, and they're active and quick to help on their https://discord.gg/bxgXW8jJGh[Discord].
