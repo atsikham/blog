@@ -1,6 +1,6 @@
 ---
 title: "K8s tips I always come back to, part 2"
-description: "More Kubernetes notes from the field: port-forward and Telepresence, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, kubectl over SSM and access entries."
+description: "More Kubernetes notes from the field: port-forward and Telepresence, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, and kubectl over SSM."
 date: 2026-12-13
 tags: ["Kubernetes", "EKS", "AWS", "Networking", "Security", "Tips"]
 ---
@@ -21,7 +21,7 @@ If the pod restarts, the forward stops.
 
 Useful for checking an app, not for testing the Service itself.
 
-=== TIP: Telepresence for local development
+== 2. Telepresence for local development
 
 https://telepresence.io[Telepresence] connects the laptop to the cluster network, so all Services are reachable by their cluster names, with normal load balancing:
 
@@ -47,7 +47,7 @@ telepresence quit
 Useful for debugging a service locally against real dependencies, without building and deploying an image for every change.
 The intercept injects a traffic agent sidecar, so the workload pods restart once.
 
-== 2. Reaching the API server from inside the cluster
+== 3. Reaching the API server from inside the cluster
 
 Pods talk to the API server through the `kubernetes` Service in the `default` namespace.
 Its ClusterIP is the first IP of the service range, and its endpoints are the API servers:
@@ -61,7 +61,7 @@ Every pod gets `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and in-c
 
 Important for egress NetworkPolicies: they see traffic after the ClusterIP is translated, so allow the endpoint IPs and port from the command above, not the ClusterIP.
 
-== 3. Disabling service links to reduce environment variables
+== 4. Disabling service links to reduce environment variables
 
 By default every pod gets environment variables for every Service in its namespace, eg `MY_SERVICE_SERVICE_HOST` and `MY_SERVICE_PORT`.
 This comes from Docker links, and DNS does the same job today.
@@ -79,9 +79,9 @@ spec:
   enableServiceLinks: false
 ----
 
-Variables for the `kubernetes` Service from tip 2 are still injected.
+Variables for the `kubernetes` Service from tip 3 are still injected.
 
-== 4. Services for external endpoints
+== 5. Services for external endpoints
 
 A Service doesn't need a pod selector.
 Without one, endpoints are managed manually and can point outside the cluster, eg a database on EC2:
@@ -119,7 +119,7 @@ The port name in the EndpointSlice must match the Service port name — here bot
 For a DNS name instead of an IP, use `type: ExternalName`.
 It's a CNAME, so there is no port mapping, and TLS and `Host` headers still use the external name.
 
-== 5. Split-horizon DNS with CoreDNS
+== 6. Split-horizon DNS with CoreDNS
 
 Split-horizon DNS returns different answers for the same name inside and outside the cluster, eg `api.example.com` resolves to a private IP for pods and to a public IP for everyone else.
 In-cluster traffic then stays private instead of going through a public load balancer.
@@ -140,7 +140,7 @@ example.com:53 {
 
 Where the block goes depends on the distribution, eg https://oneuptime.com/blog/post/2026-02-16-how-to-configure-aks-with-custom-coredns-configuration-for-split-horizon-dns/view[custom CoreDNS configuration on AKS].
 
-== 6. NetworkPolicy works only if the CNI enforces it
+== 7. NetworkPolicy works only if the CNI enforces it
 
 `NetworkPolicy` objects are just API objects.
 If the CNI doesn't enforce them, a cluster can have many policies and none of them do anything.
@@ -152,7 +152,7 @@ Also:
 * A denied connection shows up as a timeout, not as a refusal.
 * Test with a matrix — every source and destination pair, several attempts each.
 
-== 7. Webhooks with failurePolicy: Fail need more than one replica
+== 8. Webhooks with failurePolicy: Fail need more than one replica
 
 An admission webhook with `failurePolicy: Fail` and one replica blocks writes to its resources while that pod restarts.
 The error is `failed calling webhook`, usually during a node drain.
@@ -167,7 +167,7 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations \
 
 Run webhook backends with 2+ replicas and a PodDisruptionBudget before draining nodes.
 
-== 8. Checking what a service account can do
+== 9. Checking what a service account can do
 
 [source,bash]
 ----
@@ -184,7 +184,7 @@ spec:
   automountServiceAccountToken: false
 ----
 
-== 9. Restricting load balancer sources with a ValidatingAdmissionPolicy
+== 10. Restricting load balancer sources with a ValidatingAdmissionPolicy
 
 The AWS Load Balancer Controller opens the load balancer security group to `0.0.0.0/0` unless sources are set, even for `scheme: internal`.
 
@@ -239,7 +239,7 @@ kubectl label namespace team-ns example.com/public-endpoints=true
 The same works for Ingresses.
 Put it in place before replacing an ingress controller, since a new controller creates new load balancers.
 
-== 10. IMDS hop limit and the node IAM role
+== 11. IMDS hop limit and the node IAM role
 
 A pod without its own identity (IRSA or Pod Identity) falls back to the node credentials through the instance metadata service (IMDS), with all permissions of the node role.
 
@@ -267,15 +267,15 @@ Moving to hop limit 1:
 
 Also require IMDSv2 (`http_tokens = required`) — IMDSv1 needs no token, so the hop limit doesn't apply.
 
-== 11. Pod Identity and IRSA credentials are injected at pod creation
+== 12. Pod Identity and IRSA credentials are injected at pod creation
 
 Both inject environment variables through a webhook when the pod is created.
-A pod that started before the Pod Identity association (or the IRSA annotation on its service account) existed doesn't get them and falls back to the node role from tip 10.
+A pod that started before the Pod Identity association (or the IRSA annotation on its service account) existed doesn't get them and falls back to the node role from tip 11.
 
 Create the association first, restart the pods, then check that `AWS_CONTAINER_CREDENTIALS_FULL_URI` (Pod Identity) or `AWS_WEB_IDENTITY_TOKEN_FILE` (IRSA) is set.
 Associations are eventually consistent, so it can take a moment.
 
-== 12. Draining nodes instead of scaling the ASG down
+== 13. Draining nodes instead of scaling the ASG down
 
 `aws autoscaling set-desired-capacity` picks which instance to terminate and doesn't drain it.
 Scale down through a drain or the cluster autoscaler only.
@@ -285,7 +285,7 @@ During graceful shutdown a node can stay `Ready`, and the scheduler keeps placin
 
 When draining a node group, cap its `max_size`, otherwise the cluster autoscaler adds the nodes back.
 
-== 13. maxPods and hostNetwork pods
+== 14. maxPods and hostNetwork pods
 
 With the VPC CNI and no prefix delegation, the pod limit depends on ENIs:
 
@@ -302,7 +302,7 @@ maxPods counts all pods, including `hostNetwork` ones, so every extra `hostNetwo
 With prefix delegation, each slot is a /28 and the CPU-based cap applies instead: 110 for small instances, 250 for larger ones.
 On AL2023 it's set in the nodeadm `NodeConfig` (`spec.kubelet.config.maxPods`).
 
-== 14. kubectl to a private EKS endpoint through SSM
+== 15. kubectl to a private EKS endpoint through SSM
 
 With a private API endpoint, `kubectl` doesn't need a VPN or a bastion.
 SSM can forward a port through any node:
@@ -325,22 +325,3 @@ kubectl config set-cluster <cluster> \
 
 Sessions drop after about 20 minutes idle and when the laptop sleeps.
 Better to use a node that won't be drained soon.
-
-== 15. Migrating from aws-auth to access entries
-
-EKS access used to be configured in the `aws-auth` ConfigMap, mapping IAM roles to Kubernetes groups.
-Access entries replace it with the EKS API, so access is managed through the API and Terraform instead of a ConfigMap.
-
-Before switching:
-
-* It's one-way: `CONFIG_MAP` → `API_AND_CONFIG_MAP` → `API`.
-* The principal that makes the switch gets a cluster admin access entry automatically. Import it into IaC.
-
-[source,bash]
-----
-aws eks update-cluster-config --name <cluster> \
-  --access-config authenticationMode=API_AND_CONFIG_MAP
-aws eks list-access-entries --cluster-name <cluster>
-----
-
-In `API_AND_CONFIG_MAP` both work, so entries can be moved one by one, and the cluster switched to `API` once the ConfigMap is empty.
