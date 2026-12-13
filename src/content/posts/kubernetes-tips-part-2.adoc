@@ -66,27 +66,6 @@ NAME         ADDRESSTYPE   PORTS   ENDPOINTS
 kubernetes   IPv4          443     10.0.1.25,10.0.2.183
 ----
 
-This matters for a pod with an egress NetworkPolicy that needs the API, eg an operator.
-Allowing the Service IP doesn't work — the destination is rewritten to an endpoint before the policy is checked.
-Allow the endpoints instead.
-On EKS they are network interfaces in the subnets the cluster was created with, and they are replaced on control plane upgrades, so allow those subnets rather than single IPs:
-
-[source,yaml]
-----
-egress:
-  - to:
-      - ipBlock:
-          cidr: 10.0.1.0/24
-      - ipBlock:
-          cidr: 10.0.2.0/24
-    ports:
-      - protocol: TCP
-        port: 443
-----
-
-Small dedicated subnets for the control plane keep this rule tight.
-The port is the endpoint port too — 443 on EKS, often 6443 on self-managed clusters.
-
 == 4. Disabling service links to reduce environment variables
 
 By default every pod gets environment variables for every Service in its namespace, eg `MY_SERVICE_SERVICE_HOST` and `MY_SERVICE_PORT`.
