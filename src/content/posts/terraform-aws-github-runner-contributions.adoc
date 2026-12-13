@@ -3,6 +3,7 @@ title: "My contributions to terraform-aws-github-runner"
 description: "What I added to terraform-aws-github-runner, a Terraform module for self-hosted GitHub Actions runners on AWS: choosing spot or on-demand per job, safer dynamic labels, and fixes that shipped in v8.0.0 and v8.1.2."
 date: 2026-12-13
 tags: ["GitHub Actions", "AWS", "Terraform", "Lambda", "EC2", "Open Source", "CI/CD"]
+pinned: true
 ---
 GitHub Actions jobs run on machines called runners.
 GitHub gives you hosted ones, but many teams run their own: cheaper at scale, inside their own network, with the hardware they need.
