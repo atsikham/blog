@@ -22,6 +22,20 @@ This autumn some of my changes went into two releases: https://github.com/github
 
 The Lambdas talk to GitHub through a GitHub App, and keep their configuration in AWS Systems Manager Parameter Store.
 
+== Compared to ARC
+
+GitHub's own option is https://github.com/actions/actions-runner-controller[Actions Runner Controller] (ARC): a Kubernetes operator that runs each job in a pod.
+It's a good fit if you already run a cluster.
+What the module gives you instead:
+
+* no cluster to run — the control plane is a few Lambdas, and with no jobs nothing runs at all
+* every job gets its own EC2 instance, created for that job and terminated after it, so jobs never share a machine
+* Docker works as on any VM, without Docker-in-Docker or privileged pods
+* hardware per job: instance type, AMI, subnet, spot or on-demand; Linux (x64 and arm64) and Windows
+* plain AWS building blocks — IAM, VPC, CloudWatch — all managed with Terraform
+
+The trade-offs: a VM takes longer to start than a pod, and it's AWS only.
+
 == Choose spot or on-demand per job
 
 _Shipped in v8.0.0 and listed in its release highlights._
