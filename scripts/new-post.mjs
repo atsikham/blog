@@ -26,7 +26,7 @@ await writeFile(
   file,
   `---
 title: ${JSON.stringify(title)}
-description: "One or two sentences. Shown in search results, link previews and the post list."
+description: "TODO: one or two sentences for Google results and link previews."
 date: ${today}
 tags: []
 draft: true
@@ -34,4 +34,12 @@ draft: true
 
 ${body}`,
 );
-console.log(`Created ${file}\nURL once published: https://tikho.me/posts/${slug}/`);
+console.log(`
+Created ${file}
+
+Next:
+  1. Write: fill in description and tags, then the article. Preview with: npm run dev
+  2. Publish: delete the "draft: true" line, then
+       git add src/content/posts && git commit -m "Add: ${title.replace(/"/g, '')}" && git push
+
+It will be live at https://tikho.me/posts/${slug}/ about a minute after the push.`);

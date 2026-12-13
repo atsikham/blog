@@ -141,6 +141,10 @@ export async function parsePost(file, raw) {
     if (!data[field]) throw new Error(`${file}: front matter is missing "${field}"`);
   }
 
+  if (!data.draft && /^TODO\b/.test(String(data.description))) {
+    throw new Error(`${file}: replace the TODO description before publishing`);
+  }
+
   const rendered = ext === '.adoc' ? renderAsciidoc(content) : ((headingIds = new Map()), marked.parse(content));
   const html = await enhanceImages(await highlightCodeBlocks(rendered));
 
