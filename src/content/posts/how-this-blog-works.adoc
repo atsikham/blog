@@ -6,7 +6,7 @@ authors: ["Anatoli Tsikhamirau"]
 tags: ["AWS", "S3", "CloudFront", "Lambda", "Python", "Serverless", "Terraform", "Architecture", "API Gateway", "CI/CD"]
 legacyId: "1"
 ---
-NOTE: This post describes the first version of tikho.me. In December 2026 the site moved to Astro on GitHub Pages: posts are now rendered to static HTML at build time, and comments run on GitHub Discussions.
+NOTE: This post describes the first version of tikho.me. In December 2026 the site moved to Astro on GitHub Pages; see link:/posts/moving-tikho-me-to-github-pages/[Moving tikho.me to GitHub Pages].
 
 I wanted a personal blog that felt like software, not a publishing stack.
 No theme engine to fight, no build pipeline to babysit, no framework abstractions between me and the page.
