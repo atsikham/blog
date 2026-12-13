@@ -1,0 +1,93 @@
+---
+title: "My contributions to terraform-aws-github-runner"
+description: "Nine merged PRs to the Terraform module for self-hosted GitHub Actions runners on AWS: spot or on-demand per job, an allow-list for dynamic labels, network interfaces, and fixes for Parameter Store limits, webhook config loading and rate-limit metrics."
+date: 2026-12-13
+tags: ["GitHub Actions", "AWS", "Terraform", "Lambda", "EC2", "Open Source", "CI/CD"]
+---
+https://github.com/github-aws-runners/terraform-aws-github-runner[terraform-aws-github-runner] is a Terraform module for self-hosted GitHub Actions runners on AWS.
+A webhook Lambda receives `workflow_job` events, a scale-up Lambda starts EC2 instances (spot by default), and runners are removed when they're not needed.
+
+Between September and November 2026 I got nine PRs merged there.
+Here is what they do.
+
+== Features
+
+=== Spot or on-demand per job
+
+The capacity type was fixed per runner configuration.
+If some jobs had to run on on-demand, they needed a separate configuration.
+
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5485[#5485] adds a dynamic label:
+
+[source,yaml]
+----
+runs-on: [self-hosted, linux, ghr-ec2-capacity-type:on-demand]
+----
+
+With `enable_dynamic_labels = true`, the value overrides `instance_target_capacity_type` for that job only.
+The on-demand failover follows the resolved type, so it applies only to jobs that run on spot.
+
+=== Allow-list for dynamic labels
+
+`aws_dynamic_labels_policy` only had a blocklist.
+Any `ghr-ec2-*` key that nobody listed stayed allowed, including new ones.
+
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5411[#5411] adds `allowed_keys`: deny by default, allow only what's listed.
+Setting both `allowed_keys` and `blocked_keys` fails at `plan`.
+
+=== Network interfaces
+
+The launch template supported one simple interface.
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5427[#5427] adds `network_interfaces` with the full set of `aws_launch_template` interface fields.
+
+It had a bug: with interfaces set and no public IP, the template set security groups on both the instance and the interfaces.
+EC2 rejects that with `InvalidParameterCombination`, so no instance started and the job stayed queued.
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5561[#5561] fixed it.
+
+== Fixes
+
+=== Parameter Store write limit
+
+Runner configs are written to SSM Parameter Store, and the code paced writes to avoid throttling.
+Two problems:
+
+* the limit was hardcoded to 40 per second — that's the read limit; `PutParameter` is 3 TPS (10 with higher throughput)
+* pacing was per Lambda invocation, but the limit is per account, so a few pools scaling at once went over it together
+
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5408[#5408] makes the rate configurable and splits it across `ssm_parameter_store_max_concurrent_invocations`.
+
+=== Webhook stuck after one bad config load
+
+The config loader put the instance in the cache before loading it, and kept it when loading failed.
+After one failure the container answered every job with HTTP 202 and an empty config, until a cold start.
+Nothing failed, so nothing alerted.
+
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5519[#5519] caches only a successful load and logs a failure at `error`.
+
+=== Matcher config deleted too early
+
+The matcher config is split into SSM chunks.
+When it needed fewer chunks, Terraform deleted the extra one before the Lambdas stopped reading it, and config loading failed during the apply.
+
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5521[#5521] puts a hash of the config in the chunk names and uses `create_before_destroy`: new chunks first, then the Lambdas, then the old chunks are deleted.
+
+=== Rate-limit metric missing the call that hit the limit
+
+The `GitHubAppRateLimitRemaining` metric was recorded only after a successful call.
+The call that hit zero never showed up.
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5426[#5426] records it from the error response too.
+
+== Docs
+
+https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5422[#5422] started as a fix: make the job retry Lambda respect `enable_job_queued_check`.
+In review it became a docs change.
+The retry runs for a small share of jobs and up to 15 minutes later, when a job is more likely gone, so the check is worth it there.
+
+Two other PRs, GitHub App failover on rate limit and fail-open job retry, were closed: https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5523[#5523] by another contributor solved both.
+
+== What I took from it
+
+* check the AWS quota docs, not the number in the code
+* cache only success
+* when replacing config that something reads, create first and delete last
+* a metric that skips failures hides exactly the moment you need it
