@@ -1,6 +1,6 @@
 ---
 title: "My contributions to terraform-aws-github-runner"
-description: "What I added to and fixed in the Terraform module for self-hosted GitHub Actions runners on AWS: spot or on-demand per job, an allow-list for dynamic labels, network interfaces, and fixes for Parameter Store limits, webhook config loading and rate-limit metrics."
+description: "What I added to and fixed in the Terraform module for self-hosted GitHub Actions runners on AWS: spot or on-demand per job, an allow-list for dynamic labels, and fixes for Parameter Store limits, webhook config loading and rate-limit metrics."
 date: 2026-12-13
 tags: ["GitHub Actions", "AWS", "Terraform", "Lambda", "EC2", "Open Source", "CI/CD"]
 ---
@@ -34,15 +34,6 @@ Any `ghr-ec2-*` key that nobody listed stayed allowed, including new ones.
 
 https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5411[#5411] adds `allowed_keys`: deny by default, allow only what's listed.
 Setting both `allowed_keys` and `blocked_keys` fails at `plan`.
-
-=== Network interfaces
-
-The launch template supported one simple interface.
-https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5427[#5427] adds `network_interfaces` with the full set of `aws_launch_template` interface fields.
-
-It had a bug: with interfaces set and no public IP, the template set security groups on both the instance and the interfaces.
-EC2 rejects that with `InvalidParameterCombination`, so no instance started and the job stayed queued.
-https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5561[#5561] fixed it.
 
 == Fixes
 
