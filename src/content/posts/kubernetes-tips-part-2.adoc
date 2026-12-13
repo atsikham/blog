@@ -67,7 +67,7 @@ kubernetes   IPv4          443     10.0.1.25,10.0.2.183
 ----
 
 This matters for a pod with an egress NetworkPolicy that needs the API, eg an operator.
-Allowing the Service IP (`10.100.0.1:443`) doesn't work — the destination is rewritten to an endpoint before the policy is checked.
+Allowing the Service IP doesn't work — the destination is rewritten to an endpoint before the policy is checked.
 Allow the endpoints instead:
 
 [source,yaml]
