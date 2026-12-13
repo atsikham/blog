@@ -11,6 +11,7 @@ interface Props {
   type?: 'website' | 'article';
   jsonLd?: object | object[];
   noindex?: boolean;
+  canonical?: boolean;
   published?: Date;
   modified?: Date;
   tags?: string[];
@@ -23,6 +24,7 @@ const {
   type = 'website',
   jsonLd,
   noindex = false,
+  canonical: hasCanonical = !noindex,
   published,
   modified,
   tags = [],
@@ -45,7 +47,8 @@ const nav = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
-    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    {hasCanonical && <link rel="canonical" href={canonical} />}
     <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
     <meta name="author" content={AUTHOR.name} />
 
@@ -59,7 +62,7 @@ const nav = [
     <meta property="og:site_name" content={SITE.name} />
     <meta property="og:locale" content={SITE.locale} />
     <meta property="og:type" content={type} />
-    {!noindex && <meta property="og:url" content={canonical} />}
+    {hasCanonical && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title ?? SITE.title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={imageUrl} />

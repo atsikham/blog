@@ -31,7 +31,7 @@ marked.use({
 let highlighterPromise;
 function highlighter() {
   highlighterPromise ??= createHighlighter({
-    themes: ['github-light', 'github-dark'],
+    themes: ['github-light-default', 'github-dark-default'],
     langs: [],
   });
   return highlighterPromise;
@@ -80,7 +80,8 @@ export async function highlightCodeBlocks(html) {
     }
     const out = hl.codeToHtml(codeText(job.code), {
       lang,
-      themes: { light: 'github-light', dark: 'github-dark' },
+      themes: { light: 'github-light-default', dark: 'github-dark-default' },
+      colorReplacements: { 'github-light-default': { '#6e7781': '#59636e' } }, // comment grey fails AA on --code-bg
       defaultColor: false,
     });
     const labelled = out.replace('<pre ', `<pre data-lang="${lang === 'text' ? '' : lang}" `);
