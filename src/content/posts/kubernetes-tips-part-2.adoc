@@ -40,12 +40,12 @@ It also works the other way — an intercept sends the cluster traffic of a work
 ----
 # traffic for port 80 of my-app goes to localhost:8080
 telepresence intercept my-app --port 8080:80
-telepresence leave my-app
+telepresence detach my-app
 telepresence quit
 ----
 
 Useful for debugging a service locally against real dependencies, without building and deploying an image for every change.
-The intercept injects a traffic agent sidecar, so the workload pods restart once.
+The first intercept injects a traffic agent sidecar through a webhook, so the pods are recreated once — the workload spec itself isn't changed.
 
 == 3. Reaching the API server from inside the cluster
 
@@ -282,11 +282,12 @@ Associations are eventually consistent, so it can take a moment.
 
 == 13. Draining nodes instead of scaling the ASG down
 
-`aws autoscaling set-desired-capacity` picks which instance to terminate and doesn't drain it.
-Scale down through a drain or the cluster autoscaler only.
+`aws autoscaling set-desired-capacity` lets the ASG pick which instance to terminate.
+On self-managed node groups nothing is drained.
+On managed node groups EKS evicts the pods, but PodDisruptionBudgets aren't respected and the node is terminated after 15 minutes anyway.
+Drain the node first, or let the cluster autoscaler scale down.
 
 Same before a reboot — cordon and drain first.
-During graceful shutdown a node can stay `Ready`, and the scheduler keeps placing pods there that get rejected with `NodeShutdown`.
 
 When draining a node group, cap its `max_size`, otherwise the cluster autoscaler adds the nodes back.
 
@@ -304,7 +305,7 @@ The first IP of each ENI is the ENI's own, and `+ 2` is for `hostNetwork` pods l
 
 maxPods counts all pods, including `hostNetwork` ones, so every extra `hostNetwork` DaemonSet leaves room for one pod less on each node.
 
-With prefix delegation, each slot is a /28 and the CPU-based cap applies instead: 110 for small instances, 250 for larger ones.
+With prefix delegation, each slot is a /28 and the CPU-based cap applies instead: 110 for instances with less than 30 vCPUs, 250 for larger ones.
 On AL2023 it's set in the nodeadm `NodeConfig` (`spec.kubelet.config.maxPods`).
 
 == 15. kubectl to a private EKS endpoint through SSM
