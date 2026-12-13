@@ -1,0 +1,57 @@
+---
+title: "Moving tikho.me to GitHub Pages"
+description: "Why I replaced the S3 + CloudFront + Lambda setup of this blog with a static Astro site on GitHub Pages: pages Google can actually read, almost no infrastructure, and a simpler way to write."
+date: 2026-12-13
+tags: ["GitHub Pages", "Astro", "Static Site", "AWS", "Terraform"]
+---
+In the link:/posts/how-this-blog-works/[first post] I described how this blog worked: a single-page app on S3 + CloudFront, a Python Lambda for likes and comments, Terraform for all of it.
+It was fun to build.
+It was not great at the one thing a blog has to do: get found.
+
+So I moved it to GitHub Pages.
+
+== What was wrong
+
+The site wasn't indexed the way I wanted, and the reasons were in the architecture:
+
+* post content was fetched and rendered by JavaScript in the browser
+* navigation lived in the URL hash — `+#post-7+` — and Google ignores everything after `+#+`
+* prerendered pages fixed the meta tags, but the article text still came from JavaScript
+
+And the infrastructure was a lot for nine posts: S3, CloudFront, API Gateway, Lambda, two DynamoDB tables, IAM, CloudWatch and 12 Terraform files.
+Every deploy ran `terraform apply`.
+
+Likes and read counts were nice to build.
+I don't need them.
+
+== What it is now
+
+* https://astro.build[Astro] renders every post to plain HTML at build time — same AsciiDoc files, Markdown also works
+* clean URLs (`/posts/<name>/`), sitemap, RSS and structured data are generated from the posts
+* GitHub Pages hosts it; push to `main` → build + checks → live in about a minute
+* comments run on https://giscus.app[Giscus] (GitHub Discussions)
+* AWS is down to Route 53 for DNS; the HTTPS certificate is issued and renewed by GitHub
+
+Lighthouse gives 100 in all four categories on every page.
+The code went from about 4,600 lines to about 1,100.
+
+== What I lost
+
+* likes and read counts
+* old comments — they lived in DynamoDB and went with it
+* the "no build step" bragging rights from the first post
+
+I'm fine with all three.
+
+== Writing now
+
+[source,bash]
+----
+npm run new -- "My post title"   # creates a draft
+npm run dev                      # preview at localhost:4321
+----
+
+Delete `draft: true`, push, done.
+
+The rewrite itself was done together with https://claude.com/claude-code[Claude Code].
+The full source is on https://github.com/atsikham/blog[GitHub].
