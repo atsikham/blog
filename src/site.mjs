@@ -22,10 +22,10 @@ export const PEOPLE = {
   'Pawel Kolakowski': 'https://www.linkedin.com/in/pkolakow/',
 };
 
-// Comments stay hidden until categoryId is set (get it from https://giscus.app).
+// Announcements: only the maintainer and giscus can start threads, so each post gets exactly one.
 export const GISCUS = {
   repo: 'atsikham/blog',
   repoId: 'R_kgDOR2TtPg',
-  category: 'Comments',
-  categoryId: '',
+  category: 'Announcements',
+  categoryId: 'DIC_kwDOR2TtPs4DNY5D',
 };
