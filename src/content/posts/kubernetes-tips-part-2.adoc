@@ -62,8 +62,8 @@ kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes
 
 [source]
 ----
-NAME         ADDRESSTYPE   PORTS   ENDPOINTS              AGE
-kubernetes   IPv4          443     10.0.1.25,10.0.2.183   120d
+NAME         ADDRESSTYPE   PORTS   ENDPOINTS
+kubernetes   IPv4          443     10.0.1.25,10.0.2.183
 ----
 
 This matters for a pod with an egress NetworkPolicy that needs the API, eg an operator.
