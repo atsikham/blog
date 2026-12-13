@@ -1,17 +1,22 @@
 {
   "name": "tikho-me",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/unit/*.test.mjs",
-    "test:smoke": "node --test tests/smoke/site.smoke.mjs",
-    "test:smoke:seo": "node --test tests/smoke/lighthouse.seo.smoke.mjs",
-    "gen:sitemap": "node scripts/generate-sitemap.mjs",
-    "gen:prerender": "node scripts/prerender-posts.mjs",
-    "gen:seo": "npm run gen:sitemap && npm run gen:prerender",
-    "test:lambda": "cd lambda && python3 -m pytest -q"
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "node --test tests/*.test.mjs",
+    "new": "node scripts/new-post.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.54.2"
+    "@astrojs/rss": "^4.0.20",
+    "@fontsource-variable/inter": "^5.3.2",
+    "asciidoctor": "^3.0.4",
+    "astro": "^7.5.1",
+    "gray-matter": "^4.0.3",
+    "marked": "^17.0.6",
+    "shiki": "^3.23.0"
   }
 }

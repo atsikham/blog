@@ -1,0 +1,90 @@
+---
+import Base from '../layouts/Base.astro';
+import { getPosts, formatDate, isoDate } from '../lib/posts.mjs';
+import { SITE, AUTHOR } from '../site.mjs';
+
+const posts = await getPosts();
+const pinned = posts.filter((p) => p.pinned);
+
+// The old site used /#post-<id> and /#about links; forward them.
+const legacyHashes = Object.fromEntries([
+  ...posts.filter((p) => p.legacyId).map((p) => [`post-${p.legacyId}`, p.url]),
+  ['about', '/about/'],
+]);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE.name,
+    url: SITE.url + '/',
+    description: SITE.description,
+    author: { '@type': 'Person', name: AUTHOR.name, url: AUTHOR.url },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Blog',
+    name: SITE.name,
+    url: SITE.url + '/',
+    blogPost: posts.map((p) => ({
+      '@type': 'BlogPosting',
+      headline: p.title,
+      url: SITE.url + p.url,
+      datePublished: isoDate(p.date),
+    })),
+  },
+];
+---
+
+<Base jsonLd={jsonLd}>
+  <script is:inline define:vars={{ legacyHashes }}>
+    const to = legacyHashes[location.hash.slice(1)];
+    if (to) location.replace(to);
+  </script>
+  <div class="wrap">
+    <section class="hero">
+      <h1>Build. Break.<br />Write it down.</h1>
+      <p>
+        I'm Anatoli, a platform engineer. These are field notes on Kubernetes, AWS and the
+        infrastructure that quietly holds everything else up.
+      </p>
+      <div class="links">
+        <a href="/about/">About me</a>
+        <a href={AUTHOR.github}>GitHub</a>
+        <a href="/rss.xml">RSS</a>
+      </div>
+    </section>
+
+    {pinned.length > 0 && (
+      <section aria-labelledby="featured">
+        <h2 class="section-label" id="featured">Featured</h2>
+        <div class="featured">
+          {pinned.map((p) => (
+            <a class="card" href={p.url}>
+              <span class="meta"><time datetime={isoDate(p.date)}>{formatDate(p.date)}</time> · {p.readingMinutes} min read</span>
+              <h3>{p.title}</h3>
+              <p>{p.description}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section aria-labelledby="all">
+      <h2 class="section-label" id="all">All writing</h2>
+      <ul class="post-list">
+        {posts.map((p) => (
+          <li>
+            <a class="post-row" href={p.url}>
+              <time datetime={isoDate(p.date)}>{formatDate(p.date)}</time>
+              <div>
+                <h3>{p.draft && '[draft] '}{p.title}</h3>
+                <p>{p.description}</p>
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</Base>

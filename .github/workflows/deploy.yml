@@ -1,144 +1,46 @@
----
 name: deploy
 
 on:
   push:
     branches: [main]
-  # lets triggering a deploy manually from the Actions tab
+  pull_request:
   workflow_dispatch:
 
-# only one deploy for this site should run at a time.
-# cancel-in-progress=false means later deploys queue up and wait instead of
-# killing the one that's already publishing files / invalidating CloudFront.
+permissions:
+  contents: read
+
 concurrency:
-  group: personal-blog-deploy
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  TF_IN_AUTOMATION: "true"
-
-# deploy only runs after tests pass — test.yml runs on every push including main
 jobs:
-  test:
-    # Reusable workflow in the same repo.
-    # Use explicit owner/repo so linters can resolve it.
-    uses: atsikham/blog/.github/workflows/test.yml@main
-
-  deploy-site:
-    name: terraform + sync to S3 + invalidate CloudFront
+  build:
     runs-on: ubuntu-latest
-    needs: test
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-
-      - name: install frontend dependencies
-        run: npm install
-
-      - name: generate prerendered SEO pages + sitemap
-        run: npm run gen:seo
-
-      - name: configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - run: npm ci
+      - run: npm run build
+      - name: check SEO tags, sitemap and links
+        run: npm run check
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
         with:
-          aws-access-key-id:     ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region:            ${{ secrets.AWS_REGION }}
+          path: dist
 
-      - name: set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: set up Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: build lambda zip
-        run: |
-          rm -f terraform/lambda.zip
-          cd lambda
-          zip -j ../terraform/lambda.zip index.py
-
-      - name: terraform init
-        working-directory: terraform
-        run: |
-          terraform init \
-            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
-            -backend-config="key=${{ secrets.TF_STATE_KEY }}" \
-            -backend-config="region=${{ secrets.AWS_REGION }}" \
-            -backend-config="encrypt=true" \
-            -backend-config="use_lockfile=true"
-
-      - name: terraform apply
-        working-directory: terraform
-        run: |
-          terraform apply -auto-approve \
-            -var="bucket_name=${{ secrets.S3_BUCKET }}" \
-            -var="region=${{ secrets.AWS_REGION }}" \
-            -var="acm_certificate_arn=${{ secrets.ACM_CERTIFICATE_ARN }}"
-
-      - name: resolve CloudFront distribution id from Terraform output
-        id: cloudfront
-        working-directory: terraform
-        run: |
-          CF_URL="$(terraform output -raw cloudfront_url)"
-          CF_DOMAIN="${CF_URL#https://}"
-          DIST_ID="$(aws cloudfront list-distributions --query "DistributionList.Items[?DomainName=='${CF_DOMAIN}'].Id | [0]" --output text)"
-          if [ -z "$DIST_ID" ] || [ "$DIST_ID" = "None" ]; then
-            echo "Could not resolve CloudFront distribution id for ${CF_DOMAIN}" >&2
-            exit 1
-          fi
-          echo "distribution_id=$DIST_ID" >> "$GITHUB_OUTPUT"
-
-      # html — no-cache so visitors always get the latest version
-      - name: upload html
-        run: |
-          aws s3 cp index.html s3://${{ secrets.S3_BUCKET }}/index.html \
-            --cache-control "no-cache, no-store, must-revalidate" \
-            --content-type "text/html; charset=utf-8"
-          aws s3 cp about.html s3://${{ secrets.S3_BUCKET }}/about.html \
-            --cache-control "no-cache, no-store, must-revalidate" \
-            --content-type "text/html; charset=utf-8"
-
-      - name: upload prerendered post pages
-        run: |
-          aws s3 sync posts/ s3://${{ secrets.S3_BUCKET }}/posts/ \
-            --cache-control "no-cache, no-store, must-revalidate" \
-            --delete
-
-      - name: upload robots.txt + sitemap.xml to root
-        run: |
-          aws s3 cp src/robots.txt s3://${{ secrets.S3_BUCKET }}/robots.txt \
-            --cache-control "no-cache, no-store, must-revalidate" \
-            --content-type "text/plain; charset=utf-8"
-          aws s3 cp sitemap.xml s3://${{ secrets.S3_BUCKET }}/sitemap.xml \
-            --cache-control "no-cache, no-store, must-revalidate" \
-            --content-type "application/xml; charset=utf-8"
-
-      # manifest + post files — no-cache so browsers always pick up new posts
-      - name: upload posts
-        run: |
-          aws s3 sync src/posts/ s3://${{ secrets.S3_BUCKET }}/src/posts/ \
-            --cache-control "no-cache, no-store, must-revalidate" \
-            --delete
-
-      # css / js / images — immutable long cache; CloudFront invalidation handles busting
-      - name: upload assets
-        run: |
-          aws s3 sync src/ s3://${{ secrets.S3_BUCKET }}/src/ \
-            --exclude "posts/*" \
-            --exclude "js/config.js" \
-            --cache-control "public, max-age=31536000" \
-            --delete
-
-      # invalidate so CloudFront serves the new files immediately
-      - name: invalidate CloudFront
-        run: |
-          aws cloudfront create-invalidation \
-            --distribution-id ${{ steps.cloudfront.outputs.distribution_id }} \
-            --paths "/*"
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

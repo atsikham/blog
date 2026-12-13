@@ -1,0 +1,59 @@
+---
+import { GISCUS } from '../site.mjs';
+
+interface Props { term: string }
+const { term } = Astro.props;
+const enabled = Boolean(GISCUS.repoId && GISCUS.categoryId);
+---
+
+{enabled && (
+  <section class="comments" aria-label="Comments">
+    <div
+      id="giscus"
+      data-repo={GISCUS.repo}
+      data-repo-id={GISCUS.repoId}
+      data-category={GISCUS.category}
+      data-category-id={GISCUS.categoryId}
+      data-term={term}
+    ></div>
+  </section>
+)}
+
+<script>
+  const el = document.getElementById('giscus');
+  const theme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+
+  if (el) {
+    const load = () => {
+      const s = document.createElement('script');
+      s.src = 'https://giscus.app/client.js';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      const attrs: Record<string, string> = {
+        'data-repo': el.dataset.repo!,
+        'data-repo-id': el.dataset.repoId!,
+        'data-category': el.dataset.category!,
+        'data-category-id': el.dataset.categoryId!,
+        'data-mapping': 'specific',
+        'data-term': el.dataset.term!,
+        'data-strict': '1',
+        'data-reactions-enabled': '1',
+        'data-emit-metadata': '0',
+        'data-input-position': 'top',
+        'data-theme': theme(),
+        'data-lang': 'en',
+        'data-loading': 'lazy',
+      };
+      for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
+      el.appendChild(s);
+    };
+    new IntersectionObserver((entries, obs) => {
+      if (entries.some((e) => e.isIntersecting)) { obs.disconnect(); load(); }
+    }, { rootMargin: '600px' }).observe(el);
+
+    window.addEventListener('themechange', () => {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe.giscus-frame');
+      frame?.contentWindow?.postMessage({ giscus: { setConfig: { theme: theme() } } }, 'https://giscus.app');
+    });
+  }
+</script>

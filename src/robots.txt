@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://tikho.me/sitemap.xml
