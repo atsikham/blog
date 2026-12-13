@@ -1,6 +1,6 @@
 ---
 title: "K8s tips I always come back to, part 2"
-description: "More Kubernetes notes from the field: port-forward to a Service, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, kubectl over SSM and access entries."
+description: "More Kubernetes notes from the field: port-forward and Telepresence, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, kubectl over SSM and access entries."
 date: 2026-12-13
 tags: ["Kubernetes", "EKS", "AWS", "Networking", "Security", "Tips"]
 ---
@@ -20,6 +20,32 @@ Traffic doesn't go through the Service, so there is no load balancing.
 If the pod restarts, the forward stops.
 
 Useful for checking an app, not for testing the Service itself.
+
+=== TIP: Telepresence for local development
+
+https://telepresence.io[Telepresence] connects the laptop to the cluster network, so all Services are reachable by their cluster names, with normal load balancing:
+
+[source,bash]
+----
+# once per cluster, installs the traffic manager
+telepresence helm install
+
+telepresence connect
+curl http://my-service.my-namespace
+----
+
+It also works the other way — an intercept sends the cluster traffic of a workload to a process running locally:
+
+[source,bash]
+----
+# traffic for port 80 of my-app goes to localhost:8080
+telepresence intercept my-app --port 8080:80
+telepresence leave my-app
+telepresence quit
+----
+
+Useful for debugging a service locally against real dependencies, without building and deploying an image for every change.
+The intercept injects a traffic agent sidecar, so the workload pods restart once.
 
 == 2. Reaching the API server from inside the cluster
 
