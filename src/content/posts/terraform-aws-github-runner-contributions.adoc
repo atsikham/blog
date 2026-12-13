@@ -92,3 +92,8 @@ The runner configurations are stored in Parameter Store too, split into chunks b
 When the config got smaller and needed fewer chunks, Terraform deleted the extra chunk before the Lambdas stopped reading it, so they failed during the deploy.
 
 Now each new version of the config is written under new names first, the Lambdas switch to it, and only then are the old chunks deleted (https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5521[#5521]).
+
+== Contributing
+
+If you use the module and something bothers you, send a PR.
+The maintainers are open to new contributions, and they're active and quick to help on their https://discord.gg/bxgXW8jJGh[Discord].
