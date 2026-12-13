@@ -1,0 +1,56 @@
+---
+import Base from '../layouts/Base.astro';
+import { getPosts } from '../lib/posts.mjs';
+import { AUTHOR, SITE } from '../site.mjs';
+
+const posts = await getPosts();
+
+const HIDDEN_TOPICS = new Set(['Career', 'Freelancing', 'Upwork', 'Personal Story', 'Lessons Learned', 'Tips']);
+const counts = new Map();
+for (const p of posts) for (const t of p.tags) if (!HIDDEN_TOPICS.has(t)) counts.set(t, (counts.get(t) ?? 0) + 1);
+const topics = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([t]) => t);
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  mainEntity: {
+    '@type': 'Person',
+    name: AUTHOR.name,
+    jobTitle: AUTHOR.role,
+    url: AUTHOR.url,
+    image: SITE.url + '/avatar.jpg',
+    sameAs: [AUTHOR.github, AUTHOR.linkedin],
+  },
+};
+---
+
+<Base title="About" description={`${AUTHOR.name}, ${AUTHOR.role.toLowerCase()}. Kubernetes, AWS, Go and cloud infrastructure.`} jsonLd={jsonLd}>
+  <section class="wrap narrow about">
+    <div class="about-head">
+      <img src="/avatar.jpg" alt={AUTHOR.name} width="96" height="96" />
+      <div>
+        <h1>{AUTHOR.name}</h1>
+        <p>{AUTHOR.role}</p>
+      </div>
+    </div>
+
+    <div class="prose">
+      <p>
+        I work on the platforms and tools that help engineering teams do their job. Mostly Go,
+        Kubernetes and cloud infrastructure: the foundation that quietly holds everything else up.
+      </p>
+      <p>
+        This site is where I write things down: architecture ideas, notes from production, and the
+        occasional opinion I couldn't keep to myself.
+      </p>
+      <p>
+        Find me on <a href={AUTHOR.github} rel="me">GitHub</a> and{' '}
+        <a href={AUTHOR.linkedin} rel="me">LinkedIn</a>, or email{' '}
+        <a href={`mailto:${AUTHOR.email}`}>{AUTHOR.email}</a>.
+      </p>
+
+      <h2>What I write about</h2>
+      <ul class="topic-cloud">{topics.map((t) => <li class="tag">{t}</li>)}</ul>
+    </div>
+  </section>
+</Base>

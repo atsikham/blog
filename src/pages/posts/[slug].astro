@@ -1,0 +1,130 @@
+---
+import Base from '../../layouts/Base.astro';
+import Comments from '../../components/Comments.astro';
+import { getPosts, formatDate, isoDate } from '../../lib/posts.mjs';
+import { SITE, AUTHOR, PEOPLE } from '../../site.mjs';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({ params: { slug: post.slug }, props: { post, posts } }));
+}
+
+const { post, posts } = Astro.props;
+const url = SITE.url + post.url;
+const image = post.image ?? SITE.ogImage;
+
+const related = posts
+  .filter((p) => p.slug !== post.slug)
+  .map((p) => ({ p, score: p.tags.filter((t) => post.tags.includes(t)).length }))
+  .sort((a, b) => b.score - a.score || b.p.date - a.p.date)
+  .slice(0, 3)
+  .map(({ p }) => p);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.description,
+    url,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    image: [new URL(image, SITE.url).href],
+    datePublished: post.date.toISOString(),
+    dateModified: (post.updated ?? post.date).toISOString(),
+    keywords: post.tags.join(', '),
+    author: post.authors.map((name) => ({ '@type': 'Person', name, ...(PEOPLE[name] && { url: PEOPLE[name] }) })),
+    publisher: { '@type': 'Person', name: AUTHOR.name, url: AUTHOR.url },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Writing', item: SITE.url + '/' },
+      { '@type': 'ListItem', position: 2, name: post.title, item: url },
+    ],
+  },
+];
+---
+
+<Base
+  title={post.title}
+  description={post.description}
+  image={image}
+  type="article"
+  jsonLd={jsonLd}
+  published={post.date}
+  modified={post.updated ?? post.date}
+  tags={post.tags}
+  noindex={post.draft}
+>
+  <article class="wrap narrow">
+    <header class="article-header">
+      <a class="back" href="/">← All writing</a>
+      <h1>{post.title}</h1>
+      <p class="lede">{post.description}</p>
+      <div class="meta">
+        <span class="byline">
+          {post.authors.map((name, i) => (
+            <>{i > 0 && ' & '}{PEOPLE[name] ? <a href={PEOPLE[name]} rel="author">{name}</a> : name}</>
+          ))}
+        </span>
+        <span aria-hidden="true">·</span>
+        <time datetime={isoDate(post.date)}>{formatDate(post.date)}</time>
+        {post.updated && (
+          <><span aria-hidden="true">·</span><span>Updated <time datetime={isoDate(post.updated)}>{formatDate(post.updated)}</time></span></>
+        )}
+        <span aria-hidden="true">·</span>
+        <span>{post.readingMinutes} min read</span>
+      </div>
+      {post.tags.length > 0 && (
+        <ul class="tags" aria-label="Tags">{post.tags.map((t) => <li class="tag">{t}</li>)}</ul>
+      )}
+    </header>
+
+    <div class="prose" set:html={post.html} />
+
+    <footer class="article-footer">
+      <div class="author-box">
+        <img src="/avatar.jpg" alt="" width="56" height="56" loading="lazy" />
+        <p><strong>{AUTHOR.name}</strong>: {AUTHOR.role.toLowerCase()} writing about Kubernetes, AWS and cloud infrastructure. <a href="/about/">More about me</a>.</p>
+      </div>
+
+      <Comments term={post.slug} />
+
+      {related.length > 0 && (
+        <nav class="more" aria-label="Keep reading">
+          <h2>Keep reading</h2>
+          <ul class="post-list">
+            {related.map((p) => (
+              <li>
+                <a class="post-row" href={p.url}>
+                  <time datetime={isoDate(p.date)}>{formatDate(p.date)}</time>
+                  <div><h3>{p.title}</h3></div>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </footer>
+  </article>
+
+  <script>
+    for (const pre of document.querySelectorAll<HTMLPreElement>('.prose pre')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.replaceWith(wrap);
+      wrap.appendChild(pre);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy-btn';
+      btn.textContent = 'Copy';
+      btn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(pre.innerText);
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 1500);
+      });
+      wrap.appendChild(btn);
+    }
+  </script>
+</Base>
