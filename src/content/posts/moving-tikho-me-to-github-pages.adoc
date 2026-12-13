@@ -2,7 +2,7 @@
 title: "Moving tikho.me to GitHub Pages"
 description: "Why I replaced the S3 + CloudFront + Lambda setup of this blog with a static Astro site on GitHub Pages: pages Google can actually read, almost no infrastructure, and a simpler way to write."
 date: 2026-12-13
-tags: ["GitHub Pages", "Astro", "SEO", "Static Site", "AWS", "Terraform"]
+tags: ["GitHub Pages", "Astro", "Static Site", "AWS", "Terraform"]
 ---
 In the link:/posts/how-this-blog-works/[first post] I described how this blog worked: a single-page app on S3 + CloudFront, a Python Lambda for likes and comments, Terraform for all of it.
 It was fun to build.
