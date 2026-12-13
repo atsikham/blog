@@ -1,0 +1,333 @@
+---
+title: "K8s tips I always come back to, part 2"
+description: "More Kubernetes notes from the field: port-forward and Telepresence, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, and kubectl over SSM."
+date: 2026-12-14
+tags: ["Kubernetes", "EKS", "AWS", "Networking", "Security", "Tips"]
+---
+More notes I'd want to have handy, after link:/posts/kubernetes-tips/[part 1].
+Not a tutorial — just things I keep coming back to.
+The second half is EKS-specific.
+
+== 1. kubectl port-forward to a Service connects to a single pod
+
+[source,bash]
+----
+kubectl port-forward svc/my-service 8080:80
+----
+
+`kubectl` resolves the Service to one of its pods and forwards to that pod directly.
+Traffic doesn't go through the Service, so there is no load balancing.
+If the pod restarts, the forward stops.
+
+Useful for checking an app, not for testing the Service itself.
+
+== 2. Telepresence for local development
+
+https://telepresence.io[Telepresence] connects the laptop to the cluster network, so all Services are reachable by their cluster names, with normal load balancing:
+
+[source,bash]
+----
+# once per cluster, installs the traffic manager
+telepresence helm install
+
+telepresence connect
+curl http://my-service.my-namespace
+----
+
+It also works the other way — an intercept sends the cluster traffic of a workload to a process running locally:
+
+[source,bash]
+----
+# traffic for port 80 of my-app goes to localhost:8080
+telepresence intercept my-app --port 8080:80
+telepresence detach my-app
+telepresence quit
+----
+
+Useful for debugging a service locally against real dependencies, without building and deploying an image for every change.
+The first intercept injects a traffic agent sidecar through a webhook, so the pods are recreated once — the workload spec itself isn't changed.
+
+== 3. Reaching the API server from inside the cluster
+
+Pods talk to the API server through the `kubernetes` Service in the `default` namespace.
+Every pod gets its address in `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and client libraries read them to find the API.
+
+The Service IP is not where the traffic ends up.
+Its endpoints are the real API server IPs and port:
+
+[source,bash]
+----
+kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes
+----
+
+[source]
+----
+NAME         ADDRESSTYPE   PORTS   ENDPOINTS
+kubernetes   IPv4          443     10.0.1.25,10.0.2.183
+----
+
+== 4. Disabling service links to reduce environment variables
+
+By default every pod gets environment variables for every Service in its namespace, eg `MY_SERVICE_SERVICE_HOST` and `MY_SERVICE_PORT`.
+This comes from Docker links, and DNS does the same job today.
+
+Problems it causes:
+
+* A namespace with hundreds of Services gives every pod hundreds of variables, and with enough of them containers fail to start.
+* Names collide with app config — a Service named `redis` gives every pod `REDIS_PORT=tcp://10.100.12.7:6379`, which breaks apps that expect a port number there.
+
+Turn it off per pod:
+
+[source,yaml]
+----
+spec:
+  enableServiceLinks: false
+----
+
+Variables for the `kubernetes` Service from tip 3 are still injected.
+
+== 5. Services for external endpoints
+
+A Service doesn't need a pod selector.
+Without one, endpoints are managed manually and can point outside the cluster, eg a database on EC2:
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-db
+spec:
+  ports:
+    - port: 5432
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: legacy-db-1
+  labels:
+    kubernetes.io/service-name: legacy-db
+addressType: IPv4
+ports:
+  - name: ""
+    port: 5432
+    protocol: TCP
+endpoints:
+  - addresses: ["10.0.12.34"]
+----
+
+Apps use `legacy-db` like any other Service.
+When the database moves, only the EndpointSlice changes.
+
+The port name in the EndpointSlice must match the Service port name — here both are empty.
+
+For a DNS name instead of an IP, use `type: ExternalName`.
+It's a CNAME, so there is no port mapping, and TLS and `Host` headers still use the external name.
+
+== 6. Split-horizon DNS with CoreDNS
+
+Split-horizon DNS returns different answers for the same name inside and outside the cluster, eg `api.example.com` resolves to a private IP for pods and to a public IP for everyone else.
+In-cluster traffic then stays private instead of going through a public load balancer.
+
+On EKS, CoreDNS forwards everything outside `cluster.local` to the VPC resolver, and the VPC resolver answers from Route 53 private hosted zones associated with the VPC.
+A private hosted zone for `example.com` is enough, no CoreDNS changes needed.
+
+In other setups, add a server block to CoreDNS that forwards the zone to an internal DNS server:
+
+[source]
+----
+example.com:53 {
+    errors
+    cache 30
+    forward . 10.0.0.53
+}
+----
+
+Where the block goes depends on the distribution, eg https://oneuptime.com/blog/post/2026-02-16-how-to-configure-aks-with-custom-coredns-configuration-for-split-horizon-dns/view[custom CoreDNS configuration on AKS].
+
+== 7. NetworkPolicy works only if the CNI enforces it
+
+`NetworkPolicy` objects are just API objects.
+If the CNI doesn't enforce them, a cluster can have many policies and none of them do anything.
+Check the CNI configuration, not `kubectl get networkpolicy`.
+
+Also:
+
+* A pod selected by any policy for a direction (ingress or egress) becomes default-deny for that direction. Pods not selected by any policy stay open.
+* A denied connection shows up as a timeout, not as a refusal.
+* Test with a matrix — every source and destination pair, several attempts each.
+
+== 8. Webhooks with failurePolicy: Fail need more than one replica
+
+An admission webhook with `failurePolicy: Fail` and one replica blocks writes to its resources while that pod restarts.
+The error is `failed calling webhook`, usually during a node drain.
+
+List webhooks and their failure policies:
+
+[source,bash]
+----
+kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations \
+  -o custom-columns='NAME:.metadata.name,POLICY:.webhooks[*].failurePolicy'
+----
+
+Run webhook backends with 2+ replicas and a PodDisruptionBudget before draining nodes.
+
+== 9. Checking what a service account can do
+
+[source,bash]
+----
+kubectl auth can-i --list --as=system:serviceaccount:my-namespace:my-sa -n my-namespace
+----
+
+Watch for `*` in verbs or resources, `escalate`, `bind`, `impersonate`, and `create` on `pods/exec`, `secrets` or `serviceaccounts/token`.
+
+If a pod doesn't talk to the API, don't mount a token at all:
+
+[source,yaml]
+----
+spec:
+  automountServiceAccountToken: false
+----
+
+== 10. Restricting load balancer sources with a ValidatingAdmissionPolicy
+
+The AWS Load Balancer Controller opens the load balancer security group to `0.0.0.0/0` unless sources are set, even for `scheme: internal`.
+
+* Ingress: `alb.ingress.kubernetes.io/inbound-cidrs` or own security groups.
+* Service `type: LoadBalancer`: `spec.loadBalancerSourceRanges`.
+
+Sources should be set in the first apply — fixing them later still leaves a window that security tooling will flag.
+
+`ValidatingAdmissionPolicy` is built in, so no extra component is needed to enforce it:
+
+[source,yaml]
+----
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: lb-requires-source-ranges
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["services"]
+  validations:
+    - expression: >-
+        object.spec.type != 'LoadBalancer' ||
+        (has(object.spec.loadBalancerSourceRanges) && size(object.spec.loadBalancerSourceRanges) > 0)
+      message: "LoadBalancer Services need spec.loadBalancerSourceRanges"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: lb-requires-source-ranges
+spec:
+  policyName: lb-requires-source-ranges
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: example.com/public-endpoints
+          operator: DoesNotExist
+----
+
+and then label namespaces with deliberate public endpoints:
+
+[source,bash]
+----
+kubectl label namespace team-ns example.com/public-endpoints=true
+----
+
+The same works for Ingresses.
+Put it in place before replacing an ingress controller, since a new controller creates new load balancers.
+
+== 11. IMDS hop limit and the node IAM role
+
+A pod without its own identity (IRSA or Pod Identity) falls back to the node credentials through the instance metadata service (IMDS), with all permissions of the node role.
+
+Whether pods can reach IMDS depends on the hop limit:
+
+* Hop limit 1 — the IMDSv2 token can't leave the node network stack, so only the node and `hostNetwork` pods get one.
+* Hop limit 2 — a common default for EKS node groups, every pod can reach IMDS.
+
+Check from a pod:
+
+[source,bash]
+----
+TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token \
+  -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/iam/info
+aws sts get-caller-identity   # which role the pod really uses
+----
+
+Moving to hop limit 1:
+
+. Find what uses the node role: CloudTrail calls made by it and IAM access advisor.
+. Give each of those pods its own identity.
+. Set the hop limit to 1 in the launch template and roll the nodes.
+. Remove broad policies from the node role.
+
+Also require IMDSv2 (`http_tokens = required`) — IMDSv1 needs no token, so the hop limit doesn't apply.
+
+== 12. Pod Identity and IRSA credentials are injected at pod creation
+
+Both inject environment variables through a webhook when the pod is created.
+A pod that started before the Pod Identity association (or the IRSA annotation on its service account) existed doesn't get them and falls back to the node role from tip 11.
+
+Create the association first, restart the pods, then check that `AWS_CONTAINER_CREDENTIALS_FULL_URI` (Pod Identity) or `AWS_WEB_IDENTITY_TOKEN_FILE` (IRSA) is set.
+Associations are eventually consistent, so it can take a moment.
+
+== 13. Draining nodes instead of scaling the ASG down
+
+`aws autoscaling set-desired-capacity` lets the ASG pick which instance to terminate.
+On self-managed node groups nothing is drained.
+On managed node groups EKS evicts the pods, but PodDisruptionBudgets aren't respected and the node is terminated after 15 minutes anyway.
+Drain the node first, or let the cluster autoscaler scale down.
+
+Same before a reboot — cordon and drain first.
+
+If the cluster autoscaler runs in the cluster, cap the node group's `max_size` while draining it, otherwise the autoscaler adds the nodes back.
+
+== 14. maxPods and hostNetwork pods
+
+With the VPC CNI and no prefix delegation, the pod limit depends on ENIs:
+
+[source]
+----
+maxPods = ENIs × (IPs per ENI − 1) + 2
+----
+
+eg `m5.xlarge` has 4 ENIs with 15 IPs each: 4 × 14 + 2 = 58.
+The first IP of each ENI is the ENI's own, and `+ 2` is for `hostNetwork` pods like `aws-node` and `kube-proxy`, which don't use pod IPs.
+
+maxPods counts all pods, including `hostNetwork` ones, so every extra `hostNetwork` DaemonSet leaves room for one pod less on each node.
+
+With prefix delegation, each slot is a /28 and the CPU-based cap applies instead: 110 for instances with less than 30 vCPUs, 250 for larger ones.
+On AL2023 it's set in the nodeadm `NodeConfig` (`spec.kubelet.config.maxPods`).
+
+== 15. kubectl to a private EKS endpoint through SSM
+
+With a private API endpoint, `kubectl` doesn't need a VPN or a bastion.
+SSM can forward a port through any node:
+
+[source,bash]
+----
+aws ssm start-session --target <instance-id> \
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters host=<api-endpoint-host>,portNumber=443,localPortNumber=8443
+----
+
+and then point kubeconfig at it, keeping the certificate check:
+
+[source,bash]
+----
+kubectl config set-cluster <cluster> \
+  --server=https://localhost:8443 \
+  --tls-server-name=<api-endpoint-host>
+----
+
+Sessions drop after about 20 minutes idle and when the laptop sleeps.
+Better to use a node that won't be drained soon.
