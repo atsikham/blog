@@ -4,8 +4,8 @@ description: "More Kubernetes notes from the field: port-forward to a Service, h
 date: 2026-12-13
 tags: ["Kubernetes", "EKS", "AWS", "Networking", "Security", "Tips"]
 ---
-More notes I'd want to have handy.
-Same rules as in link:/posts/kubernetes-tips/[part 1] — not a tutorial, just things that surprised me or that I keep looking up.
+More notes I'd want to have handy, after link:/posts/kubernetes-tips/[part 1].
+Not a tutorial — just things I keep coming back to.
 The second half is EKS-specific.
 
 == 1. port-forward to a Service goes to one pod
