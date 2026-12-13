@@ -1,13 +1,13 @@
 ---
 title: "My contributions to terraform-aws-github-runner"
-description: "Nine merged PRs to the Terraform module for self-hosted GitHub Actions runners on AWS: spot or on-demand per job, an allow-list for dynamic labels, network interfaces, and fixes for Parameter Store limits, webhook config loading and rate-limit metrics."
+description: "What I added to and fixed in the Terraform module for self-hosted GitHub Actions runners on AWS: spot or on-demand per job, an allow-list for dynamic labels, network interfaces, and fixes for Parameter Store limits, webhook config loading and rate-limit metrics."
 date: 2026-12-13
 tags: ["GitHub Actions", "AWS", "Terraform", "Lambda", "EC2", "Open Source", "CI/CD"]
 ---
 https://github.com/github-aws-runners/terraform-aws-github-runner[terraform-aws-github-runner] is a Terraform module for self-hosted GitHub Actions runners on AWS.
 A webhook Lambda receives `workflow_job` events, a scale-up Lambda starts EC2 instances (spot by default), and runners are removed when they're not needed.
 
-Between September and November 2026 I got nine PRs merged there.
+This autumn I added a few features there and fixed a few things.
 Here is what they do.
 
 == Features
@@ -82,8 +82,6 @@ https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5426[#542
 https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5422[#5422] started as a fix: make the job retry Lambda respect `enable_job_queued_check`.
 In review it became a docs change.
 The retry runs for a small share of jobs and up to 15 minutes later, when a job is more likely gone, so the check is worth it there.
-
-Two other PRs, GitHub App failover on rate limit and fail-open job retry, were closed: https://github.com/github-aws-runners/terraform-aws-github-runner/pull/5523[#5523] by another contributor solved both.
 
 == What I took from it
 
