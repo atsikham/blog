@@ -35,11 +35,7 @@ I don't need them.
 Lighthouse gives 100 in all four categories on every page.
 The code went from about 4,600 lines to about 1,100.
 
-== Moving without breaking links
-
-GitHub Pages can't send 301 redirects.
-Old URLs like `/posts/7.html` now return a tiny page with a canonical link and an instant `meta refresh`, which Google treats as a permanent redirect.
-Old `+#post-7+` links are forwarded by a few lines of JavaScript on the home page.
+== The move
 
 The DNS switch was one atomic Route 53 change: CloudFront aliases out, GitHub Pages `A`/`AAAA` records and a `www` CNAME in.
 After that, `terraform destroy` removed 21 resources.
