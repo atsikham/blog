@@ -195,6 +195,18 @@ img, svg { max-width: 100%; height: auto; }
 @media (hover: none) { .copy-btn { opacity: 1; } .prose pre::before { display: none; } }
 .code-wrap:hover pre::before { opacity: 0; }
 
+/* Variables read by the SVGs that beautiful-mermaid generates. */
+.diagram {
+  --_text: var(--text); --_text-sec: var(--text-soft); --_text-muted: var(--text-soft); --_text-faint: var(--text-faint);
+  --_line: var(--text-faint); --_arrow: var(--accent);
+  --_node-fill: var(--bg-soft); --_node-stroke: var(--text-faint);
+  --_group-fill: var(--bg); --_group-hdr: var(--accent-soft); --_inner-stroke: transparent; --_key-badge: var(--border);
+  margin: 0 0 1.25rem; padding: .5rem; overflow-x: auto;
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.diagram svg { display: block; margin: 0 auto; }
+.diagram text { font-family: var(--font); }
+
 .prose .imageblock { margin: 2rem 0; text-align: center; }
 .prose .imageblock img { border-radius: var(--radius); background: #fff; padding: .5rem; border: 1px solid var(--border); }
 
