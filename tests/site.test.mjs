@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { highlightCodeBlocks } from '../src/lib/posts.mjs';
 
 const DIST = path.resolve('dist');
 const SITE = 'https://tikho.me';
@@ -80,4 +81,10 @@ test('old URLs redirect to the new ones', async () => {
   assert.match(html, /http-equiv="refresh" content="0; url=https:\/\/tikho\.me\/posts\/kubernetes-tips\/"/);
   assert.match(await read(path.join(DIST, 'about.html')), /url=https:\/\/tikho\.me\/about\//);
   assert.equal((await read(path.join(DIST, 'CNAME'))).trim(), 'tikho.me');
+});
+
+test('mermaid blocks become self-contained SVG', async () => {
+  const html = await highlightCodeBlocks('<pre><code class="language-mermaid">flowchart LR\n  A["One"] --&gt; B["Two"]</code></pre>');
+  assert.match(html, /<svg[\s\S]*One[\s\S]*Two[\s\S]*<\/svg>/);
+  assert.doesNotMatch(html, /<style|@import|fonts\.googleapis/);
 });

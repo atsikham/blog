@@ -6,6 +6,7 @@ import matter from 'gray-matter';
 import Asciidoctor from 'asciidoctor';
 import { Marked } from 'marked';
 import { createHighlighter } from 'shiki';
+import { renderMermaidSVG } from 'beautiful-mermaid';
 
 export const POSTS_DIR = path.resolve('src/content/posts');
 
@@ -61,6 +62,19 @@ function decodeEntities(s) {
 // Code blocks may contain markup from AsciiDoc subs (e.g. callouts <b class="conum">(1)</b>); keep only the text.
 const codeText = (html) => decodeEntities(html.replace(/<[^>]+>/g, ''));
 
+// The generated <style> loads a Google font and applies to the whole page, so global.css styles diagrams instead.
+let diagramCount = 0;
+function renderDiagram(code) {
+  const id = `arrow-${++diagramCount}`;
+  const svg = renderMermaidSVG(code, { transparent: true, padding: 16, layerSpacing: 24 })
+    .replace(/<style>[\s\S]*?<\/style>/, '')
+    // Shrinks on small screens, but not below readable text; then it scrolls.
+    .replace(/(<svg[^>]*? width="([\d.]+)"[^>]*?) style="[^"]*"/, (m, tag, w) => `${tag} style="min-width:${Math.round(w * 0.65)}px"`)
+    .replaceAll('id="arrowhead', `id="${id}`)
+    .replaceAll('url(#arrowhead', `url(#${id}`);
+  return `<div class="diagram">${svg}</div>`;
+}
+
 // Shiki emits both themes as CSS variables; global.css picks one per color scheme.
 export async function highlightCodeBlocks(html) {
   const hl = await highlighter();
@@ -72,6 +86,10 @@ export async function highlightCodeBlocks(html) {
   });
   for (const job of jobs) {
     let lang = (job.lang || 'text').toLowerCase();
+    if (lang === 'mermaid') {
+      html = html.replace(job.match, () => renderDiagram(codeText(job.code)));
+      continue;
+    }
     lang = LANG_ALIASES[lang] || lang;
     try {
       if (lang !== 'text' && !hl.getLoadedLanguages().includes(lang)) await hl.loadLanguage(lang);

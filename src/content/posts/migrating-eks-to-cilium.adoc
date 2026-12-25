@@ -1,0 +1,322 @@
+---
+title: "Migrating EKS from VPC CNI and kube-proxy to Cilium"
+description: "How to move an EKS cluster from the VPC CNI and kube-proxy to Cilium, node by node, with eBPF, ENI, masquerade and other terms in plain words."
+date: 2026-12-25
+tags: ["Kubernetes", "EKS", "AWS", "Cilium", "Networking", "eBPF"]
+---
+How to replace the networking of a running EKS cluster with Cilium, node by node, with a way back until the old nodes are deleted.
+
+The first half explains the terms, the second half is the migration plan.
+
+The Helm values are for Cilium 1.20.
+
+== The idea in short
+
+Every pod needs an IP address, and every Service needs something that sends its traffic to the right pod.
+On a standard EKS cluster two components do this:
+
+* the VPC CNI gives pods their IPs
+* kube-proxy makes Services work
+
+Cilium does both jobs, and enforces network policies too.
+
+A pod keeps the network it was created with, so it has to be recreated to move to Cilium.
+That's why the migration goes through new nodes: they start with Cilium, pods move there, old nodes are deleted.
+
+On EC2 nodes AWS supports only its own VPC CNI.
+For other plugins, including Cilium, https://docs.aws.amazon.com/eks/latest/userguide/alternate-cni-plugins.html[AWS recommends] commercial support from a vendor or enough in-house expertise.
+
+== Terms
+
+=== What the cluster uses today
+
+* *CNI* (Container Network Interface) — a standard for network plugins. When a pod is created, the kubelet asks the container runtime (containerd on EKS) to set it up, and the runtime calls the CNI plugin. The plugin gives the pod an IP and connects it to the network.
+* *VPC CNI* — the CNI made by AWS. It runs on every node as the `aws-node` DaemonSet and gives pods real IPs from the VPC.
+* *ENI* (Elastic Network Interface) — a network card of an EC2 instance. An instance can have several, and each one holds a limited number of IPs. The first one is called the primary ENI.
+* *kube-proxy* — runs on every node and makes Services work. A Service IP doesn't belong to any machine, so something has to replace it with the IP of a real pod.
+* *kube-proxy modes* — how kube-proxy writes its Service rules on Linux:
+** *iptables* — the default. A list of packet rules in the kernel, which grows with every Service and pod.
+** *nftables* — the successor of iptables, faster with many Services.
+** *ipvs* — deprecated since Kubernetes 1.35.
+
+.How a pod gets its IP
+[source,mermaid]
+----
+flowchart LR
+  K["kubelet"] -->|"create pod"| C["containerd"]
+  C -->|"add network"| N["CNI plugin"]
+  N -->|"IP"| P["Pod"]
+----
+
+=== What Cilium brings
+
+* *eBPF*, or just BPF — a way to load small programs into the running Linux kernel, without changing its code or rebooting. The kernel first checks that a program is safe, then runs it on certain events, eg when a packet arrives or an app opens a connection. So Cilium can handle a packet right in the kernel, without passing it to a separate program.
+* *Cilium agent* — runs on every node and loads these eBPF programs.
+* *Cilium operator* — does the work needed once per cluster. Here it asks AWS for ENIs and IPs.
+* *kube-proxy replacement* — Cilium makes Services work itself, so kube-proxy can be removed. When an app connects to a Service, Cilium finds it in a lookup table in the kernel and swaps the Service IP for a pod IP.
+* *Identity* — an ID shared by pods with the same labels. Network policies check it instead of the pod IP. Anything outside the cluster gets the identity `world`.
+
+=== Addresses and routes
+
+* *IPAM modes* of Cilium — who gives IPs to pods (IPAM is IP address management). The main ones:
+** *ENI* — Cilium takes them from the VPC, like the VPC CNI does. Used in this article.
+** *cluster pool* — the default. Cilium uses its own range, not the VPC.
+** *Kubernetes* — Kubernetes gives every node a range, and Cilium uses it.
+** *multi-pool* — several ranges, eg different ones per namespace.
+* *Routing modes* of Cilium — how pod packets travel between nodes:
+** *native routing* — as they are. It works when the network knows the pod IPs, like the VPC does here. The default with ENI.
+** *overlay* — the default with cluster pool. Pod packets are wrapped into node packets, so the network doesn't need to know the pod IPs.
+* *CNI chaining* — two CNI plugins work together: the VPC CNI still gives pods their IPs, and Cilium adds network policies and load balancing on top. It's an alternative to the full migration in this article.
+* *Masquerade* — SNAT for traffic leaving the cluster: the pod's IP is replaced with the IP of the ENI the packet leaves through. BPF masquerade does it with eBPF instead of iptables.
+* *Prefix delegation* — AWS gives an ENI a block of 16 IPs (a /28) instead of one IP at a time, so more pods fit on a node.
+
+== What changes
+
+[cols="1,1,1"]
+|===
+| Job | Before | After
+
+| Give pods IPs
+| VPC CNI
+| Cilium
+
+| Send Service traffic to pods
+| kube-proxy, with iptables by default
+| Cilium with eBPF
+
+| Enforce network policies
+| VPC CNI, if it's turned on
+| Cilium
+|===
+
+== Which IP the other side sees
+
+When a pod opens a connection, the other side doesn't always see the pod's IP.
+Security groups and allowlists depend on this IP.
+
+In this setup pods get IPs from their own range, separate from the nodes, eg `100.64.0.0/16`.
+This is the pod range.
+
+Example of a pod on a Cilium node:
+
+* pod IP: `100.64.1.10`
+* primary IP of the ENI that the pod uses: `100.64.1.5`
+* node IP: `10.0.1.20`
+
+.Source IP depends on where the pod connects
+[source,mermaid]
+----
+flowchart LR
+  P["Pod<br/>100.64.1.10"]
+  P -->|"from 100.64.1.10"| A["Cilium nodes<br/>and their pods"]
+  P -->|"from 100.64.1.5"| B["Everything else<br/>in the VPC"]
+  P -->|"from 10.0.1.20"| C["Outside the VPC"]
+----
+
+* *Cilium nodes and their pods*, on the same node or another one, see the pod IP. Cilium doesn't masquerade this traffic.
+* *Everything else in the VPC*, eg a database or a pod on an old node, sees the primary IP of the pod's ENI. It's also from the pod range.
+* *Outside the VPC* the traffic goes out with the node IP. If there is a NAT gateway on the way, the other side sees the IP of the NAT gateway.
+
+The second case is the one that breaks things.
+If the database allows only the node range, the connection is blocked until the pod range is added.
+
+== Target design
+
+[cols="1,2"]
+|===
+| Choice | Why
+
+| IPs from the VPC, native routing
+| Pods keep real VPC addresses, so everything that connects to pods directly keeps working. For example the API server, when it calls an admission webhook. With an overlay it couldn't reach them.
+
+| Separate subnets for pods
+| Pods don't use up the node subnets.
+
+| No kube-proxy
+| Cilium handles Services with eBPF, so there is one component less on every node.
+
+| Masquerade only outside the pod range
+| Pods talk to each other with their own IPs. For the rest, see the section above.
+
+| Cilium installed together with the cluster, not by a GitOps tool
+| A GitOps tool runs in pods, and pods need a network first.
+
+| Network policies off during the move, on after it
+| Cilium doesn't recognise pods on old nodes. For Cilium they are `world`, so policies would block them. Until policies are back on, pods on new nodes are not protected by them, so keep this period short.
+|===
+
+== Helm values
+
+[source,yaml]
+----
+# Run agents only on the new nodes
+nodeSelector:
+  cni: cilium
+
+# Take pod IPs from ENIs
+eni:
+  enabled: true
+  awsEnablePrefixDelegation: true   # blocks of 16 IPs
+  nodeSpec:
+    firstInterfaceIndex: 1          # keep the primary ENI for the node itself
+    subnetTags: ["pods=true"]       # create ENIs only in the pod subnets
+ipam:
+  mode: eni
+  nodeSpec:
+    ipamPreAllocate: 16             # always keep 16 spare IPs
+
+# Send pod packets as they are, no overlay
+routingMode: native
+ipv4NativeRoutingCIDR: 100.64.0.0/16   # pod range, no masquerade inside it
+bpf:
+  masquerade: true
+
+# Replace kube-proxy
+kubeProxyReplacement: true
+k8sServiceHost: <api-endpoint-host>   # EKS API endpoint without https://
+k8sServicePort: 443
+
+# Policies off during the move, "default" after it
+policyEnforcementMode: never
+
+operator:
+  rollOutPods: true
+  updateStrategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  unmanagedPodWatcher:
+    restart: false                  # true again after the last old node
+----
+
+Some of these need an explanation:
+
+* `subnetTags` — how Cilium finds the pod subnets. Add a tag to these subnets in AWS, eg `pods=true`, and set the same tag here. Without it Cilium creates ENIs in the node's subnet, and pods get IPs from the node range.
+* `k8sServiceHost` — the address of the EKS API endpoint. By default Cilium connects to the API server through the `kubernetes` Service. On a new node there is no kube-proxy, so this Service doesn't work until Cilium itself is running. With the direct address Cilium can start without it.
+* `unmanagedPodWatcher.restart: false` — by default the operator deletes CoreDNS pods that don't use Cilium, so that they start again with it. On old nodes there is no Cilium, so a new CoreDNS pod there is deleted too, and this repeats. `false` turns it off during the move.
+* `updateStrategy` — the operator runs as two pods, always on different nodes. By default an update starts a third pod first, and it needs a third node. If there isn't one, the pod stays `Pending` and a new node is added just for the update. With `maxSurge: 0` the pods are replaced one by one, without a third one.
+* `rollOutPods: true` — restarts the operator when its config changes. Without it you have to do it by hand. `rollOutCiliumPods` does the same for the agents.
+
+== How many IPs a node needs
+
+The operator asks AWS for IPs in advance, so a new pod doesn't have to wait.
+If many pods start at once and the spare IPs run out, new pods wait until AWS adds more.
+The error is "all CIDR ranges are exhausted". It goes away by itself, unless the subnet is full or the node has reached its ENI limit.
+
+* With prefix delegation IPs come in blocks of 16. A node with 110 pods uses 7 blocks. `ipamPreAllocate: 16` keeps 16 more IPs free for new pods, which is one more block. So the node takes 8 × 16 = 128 IPs, and the pod subnets need that many for every node.
+* Prefix delegation works only on Nitro and bare metal instances. Nodes that already use single IPs don't switch to blocks, so turn it on before adding nodes.
+* Unused IPs stay on the node by default. `eni.awsReleaseExcessIPs: true` gives them back to the subnet.
+* Without prefix delegation the limit is much lower. The primary ENI is kept for the node, and one IP on each other ENI belongs to the ENI itself. For 4 ENIs with 15 IPs each: 3 × 14 = 42 IPs.
+
+== Before the first Cilium node
+
+. *Create the pod subnets.* Add the pod range to the VPC as a secondary CIDR and create a subnet from it in every availability zone, with the tag from `subnetTags`.
+. *Give pods their own AWS permissions.* New nodes get a role with fewer permissions, because the operator now manages ENIs, not the node. A pod that silently used the node's role gets 403 there. See link:/posts/kubernetes-tips-part-2/[K8s tips part 2], tips 11 and 12.
+. *Give the operator its own AWS permissions*, only for managing ENIs. Do it before installing Cilium, otherwise the operator can't get IPs and the agents don't start.
+. *Add the pod range to security groups and allowlists* inside the VPC. See the section about IPs above. Rules that reference the node security group keep working, because pod ENIs get the same groups by default.
+. *Freeze EKS and kube-proxy versions* until the move is over. One change at a time.
+
+== Running both on one cluster
+
+For some time old nodes run the VPC CNI and new nodes run Cilium.
+The two must not run on the same node.
+
+.Old and new nodes during the migration
+[source,mermaid]
+----
+flowchart LR
+  subgraph old["Old node"]
+    A["aws-node<br/>kube-proxy"]
+    P1["Pods"]
+  end
+  subgraph new["New node"]
+    C["Cilium agent<br/>(does both jobs)"]
+    P2["Pods"]
+  end
+  P1 -->|"drain"| P2
+----
+
+* New nodes get the label `cni=cilium`. Cilium runs only there, `aws-node` and kube-proxy run everywhere else.
+* New nodes also start with the taint `node.cilium.io/agent-not-ready:NoExecute`. A taint keeps pods away from a node. Cilium removes it when it's ready, so no pod starts without a network.
+* `aws-node` is kept off new nodes with a node affinity `cni NotIn [cilium]`, set in the EKS add-on configuration.
+* kube-proxy needs the same affinity. Remove its add-on with the `preserve` option: kube-proxy keeps running, but EKS stops managing it and doesn't overwrite your changes. Then add the affinity to its DaemonSet.
+* New nodes need their own `maxPods`, because the number of IPs is different.
+
+== The migration, step by step
+
+. Do everything from "Before the first Cilium node".
+. Keep `aws-node` and kube-proxy off the future nodes. Nothing moves yet.
+. Install Cilium. There are no labelled nodes, so no agents start.
+. Add one Cilium node and watch it for a day.
+. Create a Cilium copy of each node group, in every availability zone.
+. Move the pods. Cordon the old nodes, so nothing new starts there, then drain them one at a time. Limit the maximum size of the old node groups, so that no old nodes are added back.
+. Wait. Keep the old nodes empty but don't delete them — this is the way back.
+. Delete the old node groups, the VPC CNI and kube-proxy. Set `unmanagedPodWatcher.restart` back to `true`.
+. Turn on network policies: change `policyEnforcementMode` to `default`.
+
+To go back before step 8, uncordon the old nodes and drain the new ones.
+
+== What to test
+
+[cols="2,3"]
+|===
+| Test | Expected
+
+| Old and new pods talk to each other, directly and through Services
+| Works in both directions
+
+| DNS from pods on new nodes
+| Works, no slower than before
+
+| Connection to something outside the VPC
+| The other side sees the node's IP, or the IP of the NAT gateway
+
+| Connection to something in the VPC that allows only the node range
+| Fails until the pod range is added
+
+| AWS calls from pods on new nodes
+| Each pod uses its own role
+
+| Admission webhooks and `kubectl top`
+| No errors
+
+| Drain a new node under traffic
+| No errors with 2+ replicas, a short outage with one
+
+| Pods with volumes
+| Start again in the same availability zone with their data
+
+| Add and remove nodes
+| New nodes start with Cilium, pods run there, removed nodes are drained first
+
+| Cilium upgrade and downgrade
+| Running pods keep their IPs and connections
+
+| Network policies, after turning them on
+| For pods covered by a policy, allowed connections work and the rest is dropped
+|===
+
+== Gotchas
+
+* Pods with one replica restart when they move. For zero downtime run 2+ replicas with a PodDisruptionBudget.
+* The number of AWS API calls is limited per account and region. Moving many nodes at once can hit the limit (`RequestLimitExceeded` in the operator logs), so move in small steps.
+* By default two agents can restart at the same time during an update. `updateStrategy.rollingUpdate.maxUnavailable` controls it.
+* With IPv6 turned off, which is the default, Cilium drops IPv6 packets with the reason "Unsupported L3 protocol". This is expected.
+* Drain a node before rebooting it.
+
+== Useful commands
+
+[source,bash]
+----
+# is Cilium healthy (on one of the nodes)
+kubectl -n kube-system exec ds/cilium -- cilium-dbg status --verbose
+
+# which packets are dropped, and why
+kubectl -n kube-system exec ds/cilium -- cilium-dbg monitor -t drop
+
+# nodes managed by Cilium
+kubectl get ciliumnodes -o wide
+
+# is AWS limiting the operator
+kubectl -n kube-system logs deploy/cilium-operator | grep -iE 'throttl|RequestLimit|error'
+----

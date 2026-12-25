@@ -79,6 +79,15 @@ Put files in `public/diagrams/<article-name>/` and reference them from the artic
 ![Architecture overview](/diagrams/my-article-title/architecture.svg)
 ```
 
+Or write a [Mermaid](https://mermaid.js.org/) diagram in the article. It becomes an SVG when the site is built:
+
+````markdown
+```mermaid
+flowchart LR
+  A["Pod"] --> B["Service"]
+```
+````
+
 ### AsciiDoc instead of Markdown
 
 `npm run new -- "My article title" --adoc` creates an `.adoc` file instead. Images:
