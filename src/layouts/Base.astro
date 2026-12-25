@@ -2,7 +2,7 @@
 import '@fontsource-variable/inter';
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import '../styles/global.css';
-import { SITE, AUTHOR } from '../site.mjs';
+import { SITE, AUTHOR, GOATCOUNTER } from '../site.mjs';
 
 interface Props {
   title?: string;
@@ -134,5 +134,8 @@ const nav = [
         window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
       });
     </script>
+    {import.meta.env.PROD && GOATCOUNTER && (
+      <script is:inline async src="https://gc.zgo.at/count.js" data-goatcounter={`https://${GOATCOUNTER}.goatcounter.com/count`}></script>
+    )}
   </body>
 </html>

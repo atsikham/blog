@@ -29,3 +29,6 @@ export const GISCUS = {
   category: 'Announcements',
   categoryId: 'DIC_kwDOR2TtPs4DNY5D',
 };
+
+// Visit stats: https://tikho.goatcounter.com. Empty string turns them off.
+export const GOATCOUNTER = 'tikho';

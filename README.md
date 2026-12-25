@@ -114,7 +114,7 @@ src/
   layouts/Base.astro <head> with SEO/social tags, header, footer
   components/        Giscus comments
   styles/global.css  all styles, light + dark
-  site.mjs           site name, author, co-authors, Giscus settings
+  site.mjs           site name, author, co-authors, Giscus and GoatCounter settings
 public/              static files: diagrams, avatar, favicon, og-image.png, CNAME
 tests/               post-build checks
 ```
