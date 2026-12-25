@@ -1,6 +1,6 @@
 ---
-title: "Ask the bot, skip the ticket — RAG-powered Slack assistant on AWS Lambda"
-description: "A concept for a serverless Slack bot that answers questions by searching the docs with RAG and replying in-thread — built on two AWS Lambdas to stay within Slack's 3-second response limit."
+title: "RAG-powered Slack bot on AWS Lambda"
+description: "A concept for a serverless Slack bot that answers questions from your docs with RAG, using two Lambdas to fit Slack's 3-second limit."
 date: 2026-04-27
 authors: ["Anatoli Tsikhamirau"]
 tags: ["AWS", "Lambda", "Serverless", "Python", "Slack", "RAG", "GenAI", "Architecture", "Terraform", "LLM"]

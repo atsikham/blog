@@ -1,6 +1,6 @@
 ---
-title: "Practical tips on cost saving with AWS for EKS-based platforms"
-description: "Practical techniques for cutting the AWS bill on an EKS platform: Karpenter with Spot and consolidation, Graviton instances, PrivateLink, zonal routing to eliminate cross-AZ charges, gp3 EBS, CloudWatch log retention, and leveraging shared org services."
+title: "EKS cost optimization: practical tips"
+description: "Practical ways to cut the AWS bill on EKS: Karpenter with Spot, Graviton, PrivateLink, zonal routing, gp3 volumes and CloudWatch log retention."
 date: 2026-04-17
 authors: ["Anatoli Tsikhamirau"]
 tags: ["AWS", "EKS", "Kubernetes", "Karpenter", "Cost Optimization", "Spot", "Graviton", "Architecture", "Terraform", "Platform Engineering"]

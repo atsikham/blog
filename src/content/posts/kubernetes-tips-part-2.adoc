@@ -1,6 +1,6 @@
 ---
 title: "K8s tips I always come back to, part 2"
-description: "More Kubernetes notes from the field: port-forward and Telepresence, how pods reach the API server, enableServiceLinks, Services for external endpoints, split-horizon DNS, NetworkPolicy and webhook gotchas, and EKS specifics like IMDS hop limits, maxPods, and kubectl over SSM."
+description: "More Kubernetes notes: port-forward and Telepresence, service links, split-horizon DNS, webhooks, IMDS hop limits, maxPods and kubectl over SSM."
 date: 2026-12-14
 tags: ["Kubernetes", "EKS", "AWS", "Networking", "Security", "Tips"]
 ---

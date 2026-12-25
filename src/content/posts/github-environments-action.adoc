@@ -1,6 +1,6 @@
 ---
-title: "Bootstrap GitHub Environments from a workflow — a small action"
-description: "A tiny action that idempotently creates a GitHub Environment with protected-branches policy and tier-aware reviewers — useful for bootstrapping new repos, dynamically-named per-region environments, self-service multi-region rollout, and recovering envs after a repo migration."
+title: "Bootstrap GitHub Environments from a workflow"
+description: "A small action that creates a GitHub Environment from a workflow, with a protected-branches policy and reviewers for production."
 date: 2026-06-10
 authors: ["Anatoli Tsikhamirau"]
 tags: ["GitHub Actions", "GitHub", "CI/CD", "Composite Action", "GitHub API", "Workflow", "Platform Engineering", "DevOps"]
