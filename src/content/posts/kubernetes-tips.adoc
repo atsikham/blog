@@ -1,6 +1,6 @@
 ---
 title: "K8s tips I always come back to"
-description: "A personal collection of Kubernetes tips from the field — preStop hooks and SIGTERM handling, Calico global policies, ephemeral debug containers, ndots DNS quirks, StatefulSet orphaning, jsonpath over jq, VolumeSnapshot resize workarounds, native sidecars, and Guaranteed QoS."
+description: "Kubernetes tips from the field: preStop hooks, ephemeral debug containers, ndots, orphaning StatefulSets, native sidecars and Guaranteed QoS."
 date: 2026-05-10
 authors: ["Anatoli Tsikhamirau"]
 tags: ["Kubernetes", "DevOps", "Platform Engineering", "EKS", "Tips"]

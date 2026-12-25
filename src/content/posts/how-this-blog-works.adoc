@@ -1,6 +1,6 @@
 ---
-title: "Building tikho.me — a static blog with no framework"
-description: "How this blog works: a static frontend on S3 + CloudFront, a small Python Lambda for likes and comments, and the fixes that made refreshes, routing and regression checks feel solid."
+title: "Building tikho.me — a blog with no framework"
+description: "How the first version of this blog worked: a static frontend on S3 and CloudFront, and a small Python Lambda for likes and comments."
 date: 2026-03-31
 authors: ["Anatoli Tsikhamirau"]
 tags: ["AWS", "S3", "CloudFront", "Lambda", "Python", "Serverless", "Terraform", "Architecture", "API Gateway", "CI/CD"]

@@ -1,6 +1,6 @@
 ---
-title: "Building a self-service platform on Kubernetes with Operators, Karpenter and Kyverno"
-description: "A concept for building a self-service internal developer platform on Kubernetes — using a custom operator to manage projects and environments, Karpenter for on-demand node provisioning, and Kyverno to transparently handle pod scheduling without touching developer workloads."
+title: "Building a self-service platform on Kubernetes"
+description: "A concept for an internal developer platform on Kubernetes: a custom operator for environments, Karpenter for nodes and Kyverno for pod scheduling."
 date: 2026-04-02
 authors: ["Anatoli Tsikhamirau", "Pawel Kolakowski"]
 tags: ["Kubernetes", "Operator", "Karpenter", "Kyverno", "Platform Engineering", "Multi-tenancy", "Architecture", "AWS"]

@@ -1,6 +1,6 @@
 ---
-title: "Success story: how my Upwork account was resumed after 4 years of suspension"
-description: "In 2022 Upwork suspended my account. The support email was unmonitored, the appeal form gave nonsensical rejections, and live agents were gone. Here's what eventually worked — and what I'd tell anyone in the same situation."
+title: "How I got my suspended Upwork account back"
+description: "Upwork suspended my account in 2022. Support was unmonitored and appeals went nowhere. Here's what eventually worked, and what I'd tell others."
 date: 2026-04-05
 authors: ["Anatoli Tsikhamirau"]
 tags: ["Career", "Freelancing", "Upwork", "Personal Story", "Lessons Learned"]
